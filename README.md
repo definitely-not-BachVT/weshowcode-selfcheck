@@ -40,6 +40,8 @@ Sau đó mở trình duyệt tại <http://localhost:3000>. Trang gốc tự chu
 |---|---|
 | `GEMINI_API_KEY` | Bật chấm bằng Gemini. Dùng project đã bật billing |
 | `GEMINI_MODEL` | Đổi mô hình, mặc định `gemini-2.5-flash` |
+| `TRUSTED_PROXY` | Đặt `1` khi chạy sau proxy ghi đè `x-forwarded-for` (ví dụ Vercel) để giới hạn tần suất theo từng IP. Không đặt thì mọi người dùng chung một giới hạn 10 lượt mỗi phút |
+| `REVIEW_HOURLY_CAP` | Trần tổng số lượt chấm mỗi giờ của cả máy chủ, mặc định 300. Chặn chi phí AI dù bị giả IP |
 | `ORGANIZER_TOKEN` | Mã vào trang ban tổ chức. Khi chạy `npm run dev` mà chưa đặt, mã là `demo`. Bản production bắt buộc phải đặt |
 
 Các lệnh khác:
@@ -58,7 +60,7 @@ Các lệnh khác:
 1. Chọn một cuộc thi, trang hiện các vòng thi kèm ngày bắt đầu và kết thúc.
 2. Vòng nào có nhãn "Self-Check on" sẽ có ô chấm thử, kèm rubric công khai của vòng đó.
 3. Dán bản nháp vào ô "Your draft", hoặc bấm "Use sample draft". Bấm "Review my draft". Kết quả gồm điểm tổng, điểm và trạng thái từng tiêu chí, các phát hiện Found/Missing kèm câu trích từ bài, và một việc nên làm tiếp theo cùng số điểm ước tính.
-4. Sửa bản nháp rồi bấm "Re-review". Cột Iterations ghi lại điểm từng lần chấm. Không giới hạn số lần chấm trong một lần mở trang, nhưng mỗi địa chỉ IP bị giới hạn 10 lượt mỗi phút.
+4. Sửa bản nháp rồi bấm "Re-review". Cột Iterations ghi lại điểm từng lần chấm. Không giới hạn số lần chấm trong một lần mở trang, nhưng bị giới hạn 10 lượt mỗi phút cho mỗi IP (xem `TRUSTED_PROXY`) và 300 lượt mỗi giờ cho cả máy chủ.
 
 Bản nháp tối đa 20.000 ký tự.
 
@@ -152,7 +154,7 @@ Giao diện và design tokens theo file Figma CoWork_hustlyspace, gồm trang "d
 
 - Dữ liệu cuộc thi nằm trong bộ nhớ máy chủ. Khởi động lại hoặc triển khai kiểu serverless sẽ mất các chỉnh sửa. Cần database hoặc backend của hustlyspace.
 - Mã ban tổ chức là một mã chung, chưa có đăng nhập và phân quyền theo từng cuộc thi.
-- Giới hạn tần suất nằm trong bộ nhớ một tiến trình và tin vào header `x-forwarded-for`. Khi triển khai thật, dùng bộ giới hạn của nền tảng.
+- Giới hạn tần suất nằm trong bộ nhớ một tiến trình, nên chạy nhiều máy chủ thì mỗi máy đếm riêng. Khi triển khai thật, dùng bộ giới hạn của nền tảng.
 - Chưa tạo được cuộc thi hay vòng thi mới. Chỉ sửa Self-Check của vòng đã có.
 - Bản mô phỏng chỉ phản ánh từ khóa. Với Gemini, điểm có thể thay đổi giữa các lần gọi và chưa được đo chi phí.
 - Chưa hỗ trợ file docx và link prototype.

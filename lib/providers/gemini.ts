@@ -73,6 +73,9 @@ export function toReview(raw: unknown, criteria: Criterion[]): Review {
   return { total: results.reduce((n, r) => n + r.score, 0), criteria: results, source: "gemini" };
 }
 
+// Escaping "<" makes it impossible for the draft to close the tag, whatever the casing or nesting.
+export const wrapDraft = (draft: string) => `<draft>\n${draft.replaceAll("<", "&lt;")}\n</draft>`;
+
 export const geminiReview: Provider = async ({ draft, criteria, guardrails }: ReviewInput, apiKey) => {
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     method: "POST",
@@ -80,7 +83,7 @@ export const geminiReview: Provider = async ({ draft, criteria, guardrails }: Re
     signal: AbortSignal.timeout(30_000),
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: buildSystemPrompt(criteria, guardrails) }] },
-      contents: [{ role: "user", parts: [{ text: `<draft>\n${draft.replaceAll("</draft>", "")}\n</draft>` }] }],
+      contents: [{ role: "user", parts: [{ text: wrapDraft(draft) }] }],
       generationConfig: { temperature: 0.2, responseMimeType: "application/json", responseSchema: SCHEMA },
     }),
   });
