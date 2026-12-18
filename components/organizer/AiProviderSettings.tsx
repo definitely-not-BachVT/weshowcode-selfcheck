@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Badge, Button } from "@/components/ui";
 import type { AiProvider } from "@/lib/contests";
 import { PROVIDER_IDS, PROVIDERS, type ProviderId } from "@/lib/providers/catalog";
-import { field, hint, lbl, Segmented } from "./controls";
+import { field, hint, lbl, Req, Segmented } from "./controls";
 
 // Who pays for the AI and which AI it is. The key is sent to the server once and never comes back: savedHint is all we ever see of it.
 export default function AiProviderSettings({
@@ -34,7 +34,7 @@ export default function AiProviderSettings({
   }
 
   return (
-    <fieldset className="flex flex-col gap-4 rounded-xl bg-soft p-4">
+    <fieldset className="flex flex-col gap-4 rounded-xl bg-inset p-4">
       <legend className="sr-only">AI provider</legend>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <p aria-hidden className="mr-auto text-base font-medium">Who pays for the AI?</p>
@@ -64,7 +64,7 @@ export default function AiProviderSettings({
             </label>
           </div>
           <label className={lbl}>
-            API key
+            <span>API key<Req /></span>
             <input
               type="password" value={value.apiKey ?? ""} onChange={(e) => set({ apiKey: e.target.value })} autoComplete="off" spellCheck={false}
               placeholder={savedHint ? "Leave empty to keep the saved key" : "Paste your API key"} className={field}

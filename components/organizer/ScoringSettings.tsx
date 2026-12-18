@@ -14,7 +14,7 @@ export default function ScoringSettings({ value, onChange }: { value: ScoringCon
   const weighted = value.mode === "weighted_percentage";
 
   return (
-    <section aria-label="Scoring settings" className="flex flex-col gap-4 rounded-xl bg-soft p-4">
+    <section aria-label="Scoring settings" className="flex flex-col gap-4 rounded-xl bg-inset p-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <p className="mr-auto text-base font-medium">Scoring mode</p>
         <Segmented
@@ -37,12 +37,12 @@ export default function ScoringSettings({ value, onChange }: { value: ScoringCon
         </label>
       )}
 
-      <details className="rounded-lg border border-slate-200 bg-white">
+      <details className="rounded-lg border border-border bg-surface">
         <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 px-4 py-2 text-base font-medium">
           <span className="mr-auto">Global AI instructions</span>
           <span className={hint}>{STRICTNESS.find((s) => s.value === value.strictness)?.label}{value.globalPrompt.trim() ? " · custom context" : ""}</span>
         </summary>
-        <div className="flex flex-col gap-4 border-t border-slate-200 p-4">
+        <div className="flex flex-col gap-4 border-t border-border p-4">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <p className="mr-auto text-base font-medium">Strictness</p>
             <Segmented label="Strictness" value={value.strictness} options={STRICTNESS} onChange={(strictness) => set({ strictness })} />

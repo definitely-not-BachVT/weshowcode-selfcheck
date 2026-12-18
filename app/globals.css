@@ -1,39 +1,144 @@
 @import "tailwindcss";
 
-/* Design tokens taken from the Figma file (CoWork_hustlyspace · design system) */
+/*
+  Design tokens. Two layers:
+  1. Semantic variables below (--background, --surface, ...) hold the value for each theme.
+     Light = the Figma file (CoWork_hustlyspace · design system). Dark = the monochrome dark theme.
+  2. @theme inline maps them to Tailwind utilities (bg-surface, text-muted, border-border, ...).
+  The theme is set on <html data-theme="light|dark"> by the script in app/layout.tsx.
+*/
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --background: #f6f8fc;
+  --surface: #ffffff;
+  --inset: #f6f8fc;
+  --field: #ffffff;
+  --header: #ffffff;
+  --header-line: #dde3ee;
+  --border: #dde3ee;
+  --border-strong: #7b88a3;
+  --foreground: #0b1b3b;
+  --text: #4a5878;
+  --muted: #66728e;
+  --placeholder: #66728e;
+  --primary: #0b1b3b;
+  --primary-hover: #14305f;
+  --primary-fg: #ffffff;
+  --link: #1f4fd1;
+  --blue-tint: #eef3ff;
+  --ok: #12a150;
+  --ok-bg: #e4f6ec;
+  --ok-text: #0b7a3b;
+  --warn: #e8a100;
+  --warn-bg: #fff4d6;
+  --warn-text: #8a5a00;
+  --bad: #e5484d;
+  --bad-bg: #fdecec;
+  --bad-text: #b42318;
+  --focus: #2b64f6;
+  --shadow-1: 0 1px 2px #0b1b3b0f, 0 4px 12px #0b1b3b0f;
+  --shadow-2: 0 2px 6px #0b1b3b0f, 0 24px 64px #0b1b3b24;
+  --glow: none;
+  --top-light: transparent;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #14161a;
+  --surface: #1c1e22;
+  --inset: #23262b;
+  --field: #111316;
+  --header: transparent;
+  --header-line: transparent;
+  --border: rgb(255 255 255 / 0.13);
+  --border-strong: rgb(255 255 255 / 0.4);
+  --foreground: #fafafa;
+  --text: #d4d4d8;
+  --muted: #94949d;
+  --placeholder: #8a8a94;
+  --primary: #fafafa;
+  --primary-hover: #e4e4e7;
+  --primary-fg: #14161a;
+  --link: #60a5fa;
+  --blue-tint: rgb(96 165 250 / 0.12);
+  --ok: #34d399;
+  --ok-bg: rgb(52 211 153 / 0.12);
+  --ok-text: #34d399;
+  --warn: #fbbf24;
+  --warn-bg: rgb(251 191 36 / 0.12);
+  --warn-text: #fbbf24;
+  --bad: #f87171;
+  --bad-bg: rgb(248 113 113 / 0.12);
+  --bad-text: #f87171;
+  --focus: #fafafa;
+  --shadow-1: none;
+  --shadow-2: none;
+  --glow: 0 0 24px rgb(255 255 255 / 0.2);
+  /* light at the top of the page, fading down (as on hustlyspace.com) */
+  --top-light: rgb(255 255 255 / 0.16);
+}
+
 @theme inline {
-  --color-navy-900: #0b1b3b;
-  --color-navy-700: #14305f;
-  --color-blue-50: #eef3ff;
-  --color-blue-600: #2b64f6;
-  --color-blue-700: #1f4fd1;
-  --color-slate-200: #dde3ee;
-  --color-slate-400: #66728e;
-  --color-slate-600: #4a5878;
-  --color-soft: #f6f8fc;
-  --color-ok: #12a150;
-  --color-ok-bg: #e4f6ec;
-  --color-ok-text: #0b7a3b;
-  --color-warn: #e8a100;
-  --color-warn-bg: #fff4d6;
-  --color-warn-text: #8a5a00;
-  --color-bad: #e5484d;
-  --color-bad-bg: #fdecec;
-  --color-bad-text: #b42318;
-  --shadow-e1: 0 1px 2px #0b1b3b0f, 0 4px 12px #0b1b3b0f;
-  --shadow-e2: 0 2px 6px #0b1b3b0f, 0 24px 64px #0b1b3b24;
+  /* semantic */
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-inset: var(--inset);
+  --color-field: var(--field);
+  --color-header: var(--header);
+  --color-header-line: var(--header-line);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-foreground: var(--foreground);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-placeholder: var(--placeholder);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-fg: var(--primary-fg);
+  --color-link: var(--link);
+  --color-blue-tint: var(--blue-tint);
+
+  /* status colours (ok, warn, bad) */
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-ok-text: var(--ok-text);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-text: var(--warn-text);
+  --color-bad: var(--bad);
+  --color-bad-bg: var(--bad-bg);
+  --color-bad-text: var(--bad-text);
+
+  --shadow-e1: var(--shadow-1);
+  --shadow-e2: var(--shadow-2);
+  --shadow-glow: var(--glow);
   --font-sans: var(--font-inter), system-ui, sans-serif;
   --font-display: var(--font-jakarta), system-ui, sans-serif;
+
 }
 
 body {
-  background: var(--color-soft);
-  color: var(--color-navy-900);
+  position: relative;
+  isolation: isolate;
+  background: var(--background);
+  color: var(--foreground);
   font-family: var(--font-sans);
 }
 
+/* Soft white light at the top of the page that fades into the background. Invisible in the light theme. */
+body::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 340px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse 75% 100% at 50% 0%, var(--top-light), transparent 75%);
+}
+
 :focus-visible {
-  outline: 2px solid var(--color-blue-600);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 

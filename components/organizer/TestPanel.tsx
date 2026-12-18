@@ -36,7 +36,7 @@ export default function TestPanel({ selfCheck, token, problem, competitionId, ro
   const r = result?.review;
   const max = r ? Math.round(r.criteria.reduce((n, c) => n + c.weight, 0) * 10) / 10 : 0;
   return (
-    <section aria-label="Test rubric" className="flex flex-col gap-3 border-t border-slate-200 pt-4">
+    <section aria-label="Test rubric" className="flex flex-col gap-3 border-t border-border pt-4">
       <Overline>Test rubric</Overline>
       <label htmlFor="test-sample" className="sr-only">Sample answer</label>
       <textarea
