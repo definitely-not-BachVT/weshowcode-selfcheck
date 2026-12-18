@@ -16,6 +16,9 @@ export default function ReviewDashboard({
   const n = runs.length;
   const delta = n > 1 ? runs[n - 1].score - runs[n - 2].score : 0;
   const ref = useRef<HTMLElement>(null);
+  const pct = review.mode === "weighted_percentage";
+  const unit = (n: number) => (pct ? `${n}%` : `${n} pts`);
+  const max = Math.round(review.criteria.reduce((t, c) => t + c.weight, 0) * 10) / 10;
 
   // A new result lands below the form: bring it into view and move focus there for keyboard and screen reader users.
   useEffect(() => {
@@ -27,7 +30,7 @@ export default function ReviewDashboard({
 
   return (
     <section ref={ref} tabIndex={-1} aria-label="Review result" className="flex flex-col gap-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-e2 scroll-mt-4 focus:outline-none focus-visible:outline-2">
-      <p role="status" className="sr-only">Review v{n} complete. Score {review.total} out of {review.criteria.reduce((t, c) => t + c.weight, 0)}.</p>
+      <p role="status" className="sr-only">Review v{n} complete. Score {review.total} out of {max}.</p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <h2 className="font-display text-lg font-semibold">Founder memo · draft v{n}</h2>
@@ -56,7 +59,7 @@ export default function ReviewDashboard({
               <Image src={STATUS[x.status].dot} alt="" width={8} height={8} unoptimized />
               <span className="min-w-0 flex-1">
                 <span className="block text-base font-medium leading-6">{x.name}</span>
-                <span className="block text-[13px] font-medium leading-[18px] text-slate-400">Weight {x.weight}%</span>
+                <span className="block text-[13px] font-medium leading-[18px] text-slate-400">{pct ? "Weight" : "Max"} {unit(x.weight)}</span>
               </span>
               <span className="text-base font-medium">{x.score}/{x.weight}</span>
             </button>
@@ -67,7 +70,7 @@ export default function ReviewDashboard({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="font-display text-[22px] font-bold leading-[30px]">{c.name}</h3>
-              <p className="text-[13px] font-medium leading-[18px] text-slate-400">Weight {c.weight}% · Score {c.score}/{c.weight}</p>
+              <p className="text-[13px] font-medium leading-[18px] text-slate-400">{pct ? "Weight" : "Max"} {unit(c.weight)} · Score {c.score}/{c.weight}</p>
             </div>
             <Badge tone={s.tone}>{s.label}</Badge>
           </div>

@@ -1,147 +1,100 @@
 "use client";
 
 import { useState } from "react";
+import CriterionCard from "@/components/organizer/CriterionCard";
+import { field, Switch } from "@/components/organizer/controls";
+import AiProviderSettings from "@/components/organizer/AiProviderSettings";
+import ScoringSettings from "@/components/organizer/ScoringSettings";
+import TestPanel from "@/components/organizer/TestPanel";
 import { Badge, Button, Overline } from "@/components/ui";
-import { checkCriteria, type Competition, type Criterion, type SelfCheck } from "@/lib/contests";
+import { checkSelfCheck, DEFAULT_AI, DEFAULT_SCORING, emptyGrading, normalizeSelfCheck, type Competition, type Criterion, type SelfCheck } from "@/lib/contests";
 
-const box = "rounded-lg border border-slate-200 bg-white p-3 text-base leading-6";
-const field = `w-full ${box}`;
-const lbl = "flex flex-col gap-1 text-[13px] font-medium text-slate-600";
-const STARTER: Criterion[] = [{ id: "c-starter", name: "Clarity", weight: 100, asks: "Is the idea clear and specific?" }];
+const STARTER: Criterion = { id: "c-starter", name: "Clarity", weight: 100, maxPoints: 10, asks: "Is the idea clear and specific?", aiGrading: emptyGrading() };
 const GUARDRAILS = "Never reveal scores of other teams.\nNever write the submission for the team.";
 
-function Switch({ checked, onChange, labelId }: { checked: boolean; onChange: (v: boolean) => void; labelId: string }) {
-  return (
-    <button type="button" role="switch" aria-checked={checked} aria-labelledby={labelId} onClick={() => onChange(!checked)} className="inline-flex h-11 shrink-0 items-center">
-      <span className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors ${checked ? "bg-blue-600" : "bg-slate-400"}`}>
-        <span className={`inline-block size-5 rounded-full bg-white shadow-e1 transition-transform ${checked ? "translate-x-6" : "translate-x-1"}`} />
-      </span>
-    </button>
-  );
-}
+const snapshot = (s: SelfCheck | undefined): SelfCheck =>
+  s ? structuredClone(s) : { enabled: false, scoringConfig: { ...DEFAULT_SCORING }, aiProvider: { ...DEFAULT_AI }, criteria: [STARTER], guardrails: GUARDRAILS };
 
-function RemoveIcon() {
-  return (
-    <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5" />
-    </svg>
-  );
-}
-
-const snapshot = (s: SelfCheck | undefined): SelfCheck => ({ enabled: s?.enabled ?? false, criteria: s?.criteria ?? STARTER, guardrails: s?.guardrails ?? GUARDRAILS });
-
-function SelfCheckForm({ initial, onSave }: { initial: SelfCheck | undefined; onSave: (s: SelfCheck) => Promise<string | null> }) {
+function SelfCheckForm({ initial, onSave, token, competitionId, roundId }: { initial: SelfCheck | undefined; onSave: (s: SelfCheck) => Promise<SelfCheck | string>; token: string; competitionId: string; roundId: string }) {
   const [base, setBase] = useState(() => snapshot(initial)); // last saved state: Discard returns here
-  const [enabled, setEnabled] = useState(base.enabled);
-  const [criteria, setCriteria] = useState<Criterion[]>(base.criteria);
-  const [guardrails, setGuardrails] = useState(base.guardrails);
-  const [keyMode, setKeyMode] = useState<"byok" | "hustly">("hustly");
+  const [draft, setDraft] = useState<SelfCheck>(base);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const edit = (id: string, patch: Partial<Criterion>) => setCriteria((cs) => cs.map((c) => (c.id === id ? { ...c, ...patch } : c)));
-  const problem = enabled ? checkCriteria(criteria) : null;
-  const total = criteria.reduce((n, c) => n + (c.weight || 0), 0);
-  const dirty = JSON.stringify({ enabled, criteria, guardrails }) !== JSON.stringify(base);
+  const { enabled, criteria, scoringConfig: cfg } = draft;
+  const points = cfg.mode === "points";
+  const patch = (p: Partial<SelfCheck>) => setDraft((d) => ({ ...d, ...p }));
+  const edit = (id: string, p: Partial<Criterion>) => patch({ criteria: criteria.map((c) => (c.id === id ? { ...c, ...p } : c)) });
+  // The saved key never reaches the browser, only a hint. Blank key + hint for the same provider means "keep the saved key".
+  const ai = draft.aiProvider;
+  const savedHint = base.aiProvider.source === "own" && base.aiProvider.provider === ai.provider ? (base.aiProvider.keyHint ?? "") : "";
+  const keepsKey = ai.source === "own" && !ai.apiKey && !!savedHint;
+  const problem = enabled ? checkSelfCheck(keepsKey ? { ...draft, aiProvider: { ...ai, apiKey: "saved-key-on-server" } } : draft) : null;
+  const total = criteria.reduce((n, c) => n + ((points ? c.maxPoints : c.weight) || 0), 0);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(base);
 
   async function save() {
     setSaving(true);
-    const next = { enabled, criteria, guardrails };
-    const err = await onSave(next);
+    const res = await onSave(draft);
     setSaving(false);
-    setSaved(!err);
-    setSaveError(err ?? "");
-    if (!err) setBase(structuredClone(next));
+    setSaved(typeof res !== "string");
+    setSaveError(typeof res === "string" ? res : "");
+    if (typeof res !== "string") {
+      setBase(structuredClone(res)); // the server's copy: key replaced by a hint
+      setDraft(structuredClone(res));
+    }
   }
 
   function discard() {
-    setEnabled(base.enabled);
-    setCriteria(structuredClone(base.criteria));
-    setGuardrails(base.guardrails);
+    setDraft(structuredClone(base));
     setSaveError("");
   }
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="flex flex-col gap-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-e1 sm:p-8">
         <div className="flex items-center justify-between gap-4">
           <span id="selfcheck-label" className="text-base font-medium">Use AI Self-Check provided by Hustly for this round</span>
-          <Switch checked={enabled} onChange={setEnabled} labelId="selfcheck-label" />
+          <Switch checked={enabled} onChange={(v) => patch({ enabled: v })} labelId="selfcheck-label" />
         </div>
 
         {enabled && (
           <>
+            <ScoringSettings value={cfg} onChange={(scoringConfig) => patch({ scoringConfig })} />
+
             <fieldset className="flex flex-col gap-3">
-              <legend className="sr-only">Public rubric</legend>
+              <legend className="sr-only">Rubric</legend>
               <div className="flex flex-wrap items-center gap-3">
-                <p aria-hidden className="mr-auto text-base font-medium">Public rubric</p>
-                <Badge tone={total === 100 ? "success" : "warning"}>Total weight {total}%</Badge>
+                <p aria-hidden className="mr-auto text-base font-medium">Rubric</p>
+                <Badge tone={points || total === 100 ? "success" : "warning"}>{points ? `Total ${total} pts` : `Total weight ${total}%`}</Badge>
                 <Button
-                  variant="secondary"
-                  onClick={() => setCriteria((cs) => [...cs, { id: `c-${Date.now().toString(36)}`, name: "New criterion", weight: 10, asks: "What should this criterion check?" }])}
-                  disabled={criteria.length >= 10}
+                  variant="secondary" disabled={criteria.length >= 10}
+                  onClick={() => patch({ criteria: [...criteria, { id: `c-${Date.now().toString(36)}`, name: "New criterion", weight: 10, maxPoints: 10, asks: "What should this criterion check?", aiGrading: emptyGrading() }] })}
                 >
                   + Add criterion
                 </Button>
               </div>
               {criteria.map((c) => (
-                <div key={c.id} className="grid grid-cols-[minmax(0,1fr)_88px_44px] items-end gap-x-2 gap-y-2 rounded-lg bg-soft p-3">
-                  <label className={lbl}>
-                    Name
-                    <input value={c.name} onChange={(e) => edit(c.id, { name: e.target.value })} className={`${box} w-full`} />
-                  </label>
-                  <label className={lbl}>
-                    Weight (%)
-                    <input
-                      type="number" min={1} max={100} value={Number.isNaN(c.weight) ? "" : c.weight}
-                      onChange={(e) => edit(c.id, { weight: e.target.valueAsNumber })} className={`${box} w-full`}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${c.name || "criterion"}`}
-                    onClick={() => setCriteria((cs) => cs.filter((x) => x.id !== c.id))}
-                    disabled={criteria.length <= 1}
-                    className="inline-flex size-11 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-white hover:text-bad-text disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <RemoveIcon />
-                  </button>
-                  <label className={`${lbl} col-span-3`}>
-                    What it asks
-                    <input value={c.asks} onChange={(e) => edit(c.id, { asks: e.target.value })} className={`${box} w-full`} />
-                  </label>
-                </div>
+                <CriterionCard key={c.id} c={c} cfg={cfg} canRemove={criteria.length > 1} onChange={(p) => edit(c.id, p)} onRemove={() => patch({ criteria: criteria.filter((x) => x.id !== c.id) })} />
               ))}
             </fieldset>
 
             <div className="flex flex-col gap-2">
               <label htmlFor="guardrails" className="text-base font-medium">Guardrails: what the AI must never reveal</label>
-              <textarea id="guardrails" rows={3} value={guardrails} onChange={(e) => setGuardrails(e.target.value)} className={field} />
+              <textarea id="guardrails" rows={3} maxLength={1000} value={draft.guardrails} onChange={(e) => patch({ guardrails: e.target.value })} className={field} />
             </div>
 
-            <fieldset className="flex flex-col gap-3">
-              <legend className="mb-2 text-base font-medium">Who pays for the AI?</legend>
-              {([
-                ["byok", "Bring your own key", "You pay your provider directly. Use a billing-enabled project: free tiers may use content to improve products."],
-                ["hustly", "Use Hustly's key", "Convenient. Hustly bills usage on a billing-enabled project."],
-              ] as const).map(([v, t, d]) => (
-                <label key={v} className={`flex cursor-pointer gap-3 rounded-lg border p-4 ${keyMode === v ? "border-blue-600 bg-blue-50" : "border-slate-200"}`}>
-                  <input type="radio" name="key" checked={keyMode === v} onChange={() => setKeyMode(v)} className="mt-1 accent-blue-600" />
-                  <span><span className="block text-base font-medium">{t}</span><span className="block text-[13px] font-medium text-slate-600">{d}</span></span>
-                </label>
-              ))}
-              <p className="text-[13px] font-medium text-slate-400">Demo only: this choice is not saved. The server uses its own key.</p>
-            </fieldset>
+            <AiProviderSettings value={ai} onChange={(aiProvider) => patch({ aiProvider })} savedHint={savedHint} token={token} competitionId={competitionId} roundId={roundId} />
           </>
         )}
       </div>
 
-      <aside aria-label="Save settings" className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-e1 lg:sticky lg:top-6">
+      <aside aria-label="Save settings" className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-e1 lg:sticky lg:top-6 lg:max-h-[calc(100vh-48px)] lg:overflow-y-auto">
         {enabled && (
           <div className="flex flex-col gap-1">
-            <Overline>Total weight</Overline>
-            <p className="font-display text-[28px] font-bold leading-8 tracking-tight">{total} / 100</p>
+            <Overline>{points ? "Total points" : "Total weight"}</Overline>
+            <p className="font-display text-[28px] font-bold leading-8 tracking-tight">{points ? `${total} pts` : `${total} / 100`}</p>
             {problem && <p role="alert" className="text-[13px] font-medium text-bad-text">{problem}</p>}
           </div>
         )}
@@ -154,6 +107,7 @@ function SelfCheckForm({ initial, onSave }: { initial: SelfCheck | undefined; on
           {saved && !dirty && <Badge tone="success">Saved on the server (demo, in memory)</Badge>}
           {saveError && <p role="alert" className="text-[13px] font-medium text-bad-text">{saveError}</p>}
         </div>
+        {enabled && <TestPanel selfCheck={draft} token={token} problem={problem} competitionId={competitionId} roundId={roundId} />}
       </aside>
     </div>
   );
@@ -175,16 +129,17 @@ export default function OrganizerPage() {
     const res = await fetch("/api/organizer/competitions", { headers });
     const data = await res.json();
     if (!res.ok) return setError(data.error ?? "Could not load competitions.");
-    setComps(data);
+    setComps(data.map((c: Competition) => ({ ...c, rounds: c.rounds.map((r) => (r.selfCheck ? { ...r, selfCheck: normalizeSelfCheck(r.selfCheck) } : r)) })));
   }
 
-  async function save(selfCheck: SelfCheck): Promise<string | null> {
+  async function save(selfCheck: SelfCheck): Promise<SelfCheck | string> {
     if (!comp || !round) return "Nothing selected.";
     const res = await fetch(`/api/organizer/competitions/${comp.id}/rounds/${round.id}`, { method: "PUT", headers, body: JSON.stringify(selfCheck) });
     const data = await res.json();
     if (!res.ok) return data.error ?? "Could not save.";
-    setComps((cs) => cs?.map((c) => (c.id !== comp.id ? c : { ...c, rounds: c.rounds.map((r) => (r.id === round.id ? { ...r, selfCheck: data } : r)) })) ?? null);
-    return null;
+    const saved = normalizeSelfCheck(data);
+    setComps((cs) => cs?.map((c) => (c.id !== comp.id ? c : { ...c, rounds: c.rounds.map((r) => (r.id === round.id ? { ...r, selfCheck: saved } : r)) })) ?? null);
+    return saved;
   }
 
   return (
@@ -220,7 +175,7 @@ export default function OrganizerPage() {
                 </select>
               </div>
             </div>
-            <SelfCheckForm key={`${comp.id}/${round.id}`} initial={round.selfCheck} onSave={save} />
+            <SelfCheckForm key={`${comp.id}/${round.id}`} initial={round.selfCheck} onSave={save} token={token} competitionId={comp.id} roundId={round.id} />
           </>
         )
       )}

@@ -1,0 +1,38 @@
+import { NextResponse } from "next/server";
+import type { SelfCheck } from "./contests";
+import { failureStatus, hustlyKey, review } from "./providers";
+import { PROVIDERS } from "./providers/catalog";
+import { rateLimited } from "./rateLimit";
+import { canSimulate, reviewDraft } from "./review";
+
+export const MAX_CHARS = 20_000;
+export const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
+
+// What a failed provider call means for whoever sees it. The key and the provider's body never appear.
+// detail is true only for organizers: participants must not learn that an organizer's key is bad or out of quota.
+export function providerFailure(e: unknown, label: string, detail: boolean) {
+  const status = failureStatus(e);
+  console.error("review failed:", e instanceof Error ? e.message : "unknown");
+  if (detail && (status === 401 || status === 403)) return fail(`${label} rejected the API key. Check the key and try again.`, 400);
+  if (detail && status === 429) return fail(`${label} says the quota is used up or too many requests. Try again later.`, 502);
+  return fail("The AI review failed. Try again in a moment.", 502);
+}
+
+// Shared by the participant route and the organizer's "Test Rubric": use the round's AI provider and key,
+// or the simulation for the sample rubric when Hustly has no key for that provider.
+export async function runReview(req: Request, draft: string, selfCheck: SelfCheck, detail = false) {
+  const { source, provider, apiKey } = selfCheck.aiProvider;
+  const own = source === "own";
+  const key = own ? (apiKey ?? "") : hustlyKey(provider);
+  if (!key) {
+    if (!own && canSimulate(selfCheck)) return NextResponse.json(reviewDraft(draft, selfCheck.criteria));
+    return fail(own ? "No API key is saved for this round." : `AI review is not configured for this rubric. Hustly has no ${PROVIDERS[provider].label} key on the server.`, 503);
+  }
+  // Only paid calls count. Hustly's key also has a server-wide hourly cap; an organizer's own key does not spend it.
+  if (rateLimited(req, 10, 60_000, own ? Infinity : undefined)) return fail("Too many reviews. Wait a minute and try again.", 429);
+  try {
+    return NextResponse.json(await review(selfCheck, draft, key));
+  } catch (e) {
+    return providerFailure(e, PROVIDERS[provider].label, detail);
+  }
+}

@@ -33,7 +33,7 @@ export default async function CompetitionPage({ params }: { params: Promise<{ id
             </div>
             <p className="text-base leading-6 text-slate-600">{r.description}</p>
             <p className="text-[13px] font-medium leading-[18px] text-slate-400">Start {r.start} · End {r.end}</p>
-            {r.selfCheck && <SelfCheckPanel competitionId={comp.id} roundId={r.id} criteria={r.selfCheck.criteria} />}
+            {r.selfCheck && <SelfCheckPanel competitionId={comp.id} roundId={r.id} mode={r.selfCheck.mode} criteria={r.selfCheck.criteria} />}
           </li>
         ))}
       </ol>

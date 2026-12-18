@@ -12,7 +12,7 @@ Self-Check chạy song song với cách nộp bài hiện tại, không phải m
 | Trang ban tổ chức `/organizer` | Chạy được: bật hoặc tắt Self-Check và sửa rubric theo từng vòng, lưu lên máy chủ |
 | Dashboard tổng hợp `/dashboard` | Chạy được, dùng số liệu mẫu |
 | Workspace `/workspace` | Trang giữ chỗ, chưa có bảng Kanban |
-| Mô hình AI | Gemini khi máy chủ có `GEMINI_API_KEY`. Không có key thì dùng bản **mô phỏng** bằng từ khóa, chỉ cho rubric mẫu của HACK@HUSTLY |
+| Mô hình AI | Mỗi vòng chọn Gemini, Claude, OpenAI hoặc DeepSeek, bằng key của Hustly hoặc key riêng của ban tổ chức. Không có key thì dùng bản **mô phỏng** bằng từ khóa, chỉ cho rubric mẫu của HACK@HUSTLY |
 | Lưu trữ | Trong bộ nhớ máy chủ, mất khi khởi động lại. Chưa có database |
 | Đăng nhập | Chưa có. Trang ban tổ chức dùng một mã chung (demo) |
 
@@ -38,7 +38,8 @@ Sau đó mở trình duyệt tại <http://localhost:3000>. Trang gốc tự chu
 
 | Biến | Tác dụng |
 |---|---|
-| `GEMINI_API_KEY` | Bật chấm bằng Gemini. Dùng project đã bật billing |
+| `GEMINI_API_KEY` | Key của Hustly cho Gemini. Dùng project đã bật billing |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` | Key của Hustly cho từng nhà cung cấp còn lại (không bắt buộc). Chỉ vòng chọn "Hustly's key" mới dùng |
 | `GEMINI_MODEL` | Đổi mô hình, mặc định `gemini-2.5-flash` |
 | `TRUSTED_PROXY` | Đặt `1` khi chạy sau proxy ghi đè `x-forwarded-for` (ví dụ Vercel) để giới hạn tần suất theo từng IP. Không đặt thì mọi người dùng chung một giới hạn 10 lượt mỗi phút |
 | `REVIEW_HOURLY_CAP` | Trần tổng số lượt gọi AI mỗi giờ của cả máy chủ, mặc định 300. Chặn chi phí AI dù bị giả IP. Chỉ các lượt gọi Gemini được tính, bản mô phỏng và yêu cầu không hợp lệ thì không |
@@ -69,10 +70,13 @@ Bản nháp tối đa 20.000 ký tự.
 1. Nhập mã ban tổ chức rồi bấm "Open settings".
 2. Chọn cuộc thi và vòng thi.
 3. Bật Self-Check cho vòng đó. Chỉ khi bật mới hiện rubric, guardrails và lựa chọn ai trả phí AI.
-4. Sửa rubric: thêm, xóa tiêu chí, đổi trọng số. Tổng trọng số phải bằng 100, nếu không nút Save bị khóa.
-5. Bấm "Save settings". Cấu hình được lưu trên máy chủ và đội thi thấy ngay khi tải lại trang.
+4. Chọn **Scoring mode**: `Weighted (%)` (trọng số phải cộng đúng 100, AI chấm mỗi tiêu chí trên thang 0 tới 10 hoặc 0 tới 100 rồi nhân trọng số) hoặc `Points` (mỗi tiêu chí có điểm tối đa riêng, tổng là tổng điểm). Chuyển mode không làm mất số đã nhập. Mục "Global AI instructions" (thu gọn) đặt độ khắt khe `Lenient / Balanced / Strict` và ngữ cảnh chung cho AI.
+5. Sửa rubric: tên, trọng số hoặc điểm tối đa, câu hỏi hiển thị cho đội thi. Mỗi tiêu chí có mục thu gọn "Configure AI" (chỉ ban tổ chức thấy): prompt chấm nghiêm ngặt, các mức điểm (score bands) và ví dụ hiệu chỉnh (calibration examples). Tổng sai hoặc điểm ví dụ và band vượt thang thì nút Save bị khóa và có thông báo lỗi.
+6. Dán một bài mẫu vào "Test rubric" ở cột bên và bấm "Run test" để chấm thử bằng cấu hình đang sửa, chưa cần lưu (`POST /api/organizer/test-review`, cần mã ban tổ chức, dùng chung giới hạn lượt gọi vì tốn tiền).
+7. Chọn **AI cho vòng này** (khối "Who pays for the AI?"): `Hustly's key` (Hustly trả tiền, dùng Gemini) hoặc `My own key` (chọn Gemini, Claude, OpenAI hoặc DeepSeek, nhập model nếu muốn và dán API key của bạn). Bấm "Test key" để thử key trước khi lưu. Key chỉ gửi lên máy chủ một lần và không bao giờ được trả về: sau khi lưu chỉ còn hiện `••••` kèm 4 ký tự cuối, để trống ô key là giữ key cũ.
+8. Bấm "Save settings". Cấu hình được lưu trên máy chủ và đội thi thấy ngay khi tải lại trang.
 
-Lựa chọn "Bring your own key" hay "Use hustly's key" hiện chỉ để minh họa, chưa lưu. Máy chủ dùng key của chính nó.
+Key của ban tổ chức hiện nằm trong bộ nhớ máy chủ, chưa mã hóa và mất khi khởi động lại. Bản thật cần secret manager hoặc database có mã hóa của Hustly. Với `Hustly's key`, máy chủ đọc key từ biến môi trường của nhà cung cấp tương ứng (xem bên dưới).
 
 ### Tổng hợp: `/dashboard`
 
@@ -86,9 +90,9 @@ Trang giữ chỗ cho bảng việc của từng đội. Bản Kanban sẽ đư�
 
 Trình duyệt chỉ gửi `competitionId`, `roundId` và bản nháp tới `POST /api/review`. Máy chủ tự tra bản cấu hình của vòng thi (có bật Self-Check không, rubric, guardrails), nên người dùng không thể tự đưa rubric hoặc bật vòng đã tắt. Guardrails chỉ trả về qua API của ban tổ chức, không bao giờ gửi tới trang đội thi.
 
-Nếu có `GEMINI_API_KEY`, máy chủ gọi Gemini (`lib/providers/gemini.ts`) với prompt dựng từ rubric. Bản nháp được coi là dữ liệu không đáng tin, và điểm trả về bị kẹp trong khoảng từ 0 tới trọng số của từng tiêu chí. Nếu không có key, rubric mẫu của HACK@HUSTLY được chấm bằng từ khóa, rubric tùy biến trả lỗi 503.
+Máy chủ gọi nhà cung cấp mà vòng thi đã chọn (`lib/providers/`: Gemini, Claude, OpenAI, DeepSeek; DeepSeek dùng chung `openai.ts` vì API tương thích) với prompt dựng từ toàn bộ cấu hình: ngữ cảnh chung, độ khắt khe, và với mỗi tiêu chí là prompt chấm, các mức điểm, ví dụ hiệu chỉnh. Bản nháp và ví dụ nằm trong thẻ có escape dấu `<`, được coi là dữ liệu không đáng tin. Điểm AI trả về bị kẹp trong thang của tiêu chí, còn tổng do máy chủ tự tính: mode Weighted là `điểm / thang × trọng số`, mode Points là cộng điểm thô. Dữ liệu rubric cũ (không có `scoringConfig`, `aiGrading`) vẫn đọc được: mặc định là Weighted, thang 10, Balanced. Nếu không có key, rubric mẫu của HACK@HUSTLY được chấm bằng từ khóa, rubric tùy biến, mode Points hoặc nhà cung cấp mà Hustly chưa có key trả lỗi 503. Lỗi key sai hoặc hết hạn mức chỉ hiện chi tiết cho ban tổ chức, đội thi chỉ thấy lỗi chung. Phần prompt chấm, band, ví dụ và ngữ cảnh chung chỉ trả qua API ban tổ chức, không bao giờ tới trang đội thi.
 
-Để thêm nhà cung cấp khác (ví dụ Claude), tạo thêm một file trong `lib/providers/` trả về kiểu `Provider` (`lib/providers/types.ts`) và chọn nó trong `app/api/review/route.ts`.
+Để thêm nhà cung cấp khác, thêm một hàm kiểu `Call` (`lib/providers/types.ts`), đăng ký trong `lib/providers/index.ts` và `lib/providers/catalog.ts`.
 
 Lưu ý khi dùng key thật: dùng project đã bật billing, vì gói miễn phí của Gemini có thể dùng nội dung để cải thiện sản phẩm. Không đặt key trong mã nguồn.
 
@@ -99,14 +103,16 @@ Lưu ý khi dùng key thật: dùng project đã bật billing, vì gói miễn 
 ├── app/                         Các trang và route (Next.js App Router)
 │   ├── api/
 │   │   ├── review/route.ts      POST /api/review: nhận id vòng thi và bản nháp, trả kết quả chấm
-│   │   └── organizer/competitions/
-│   │       ├── route.ts         GET: danh sách cuộc thi đầy đủ (cần mã ban tổ chức)
-│   │       └── [id]/rounds/[roundId]/route.ts   PUT: lưu cấu hình Self-Check của một vòng
+│   │   └── organizer/
+│   │       ├── competitions/route.ts   GET: danh sách cuộc thi đầy đủ (cần mã ban tổ chức)
+│   │       ├── competitions/[id]/rounds/[roundId]/route.ts   PUT: lưu cấu hình Self-Check của một vòng
+│   │       ├── test-review/route.ts    POST: chấm thử bằng cấu hình chưa lưu
+│   │       └── test-key/route.ts       POST: thử key AI bằng một lượt gọi rất ngắn
 │   ├── competitions/
 │   │   ├── page.tsx             Danh sách cuộc thi
 │   │   ├── [id]/page.tsx        Trang cuộc thi: các vòng và ô Self-Check
 │   │   └── loading.tsx
-│   ├── organizer/page.tsx       Trang ban tổ chức: bật Self-Check, rubric, guardrails theo vòng
+│   ├── organizer/page.tsx       Trang ban tổ chức: form Self-Check theo vòng, cột lưu và chấm thử
 │   ├── dashboard/page.tsx       Tổng hợp theo tiêu chí (số liệu mẫu)
 │   ├── workspace/page.tsx       Trang giữ chỗ cho bảng việc của đội
 │   ├── layout.tsx               Khung chung: font, thanh điều hướng
@@ -120,18 +126,28 @@ Lưu ý khi dùng key thật: dùng project đã bật billing, vì gói miễn 
 │   │   ├── Overline.tsx
 │   │   ├── status.ts            Bảng trạng thái Strong / Gap / Weak
 │   │   └── index.ts
+│   ├── organizer/
+│   │   ├── AiProviderSettings.tsx  Chọn nguồn key, nhà cung cấp, model, key và nút Test key
+│   │   ├── ScoringSettings.tsx  Chọn mode chấm, độ khắt khe, ngữ cảnh chung
+│   │   ├── CriterionCard.tsx    Một tiêu chí: phần công khai và mục "Configure AI"
+│   │   ├── TestPanel.tsx        Chấm thử bài mẫu bằng cấu hình đang sửa
+│   │   └── controls.tsx         Switch, nút chọn đoạn, nút xóa dùng chung
 │   └── review/
 │       ├── SelfCheckPanel.tsx   Ô dán bản nháp và gọi chấm cho một vòng thi
 │       └── ReviewDashboard.tsx  Bảng kết quả chấm (rubric, chi tiết, lịch sử)
 ├── lib/
-│   ├── contests.ts              Kiểu Competition, Round, SelfCheck; dữ liệu mẫu; kiểm tra rubric
+│   ├── contests.ts              Kiểu Competition, Round, SelfCheck; dữ liệu mẫu; chuẩn hóa dữ liệu cũ và kiểm tra cấu hình
 │   ├── store.ts                 Kho lưu trong bộ nhớ máy chủ (thay bằng database sau này)
 │   ├── organizerAuth.ts         Kiểm tra mã ban tổ chức
 │   ├── rateLimit.ts             Giới hạn số lượt chấm theo IP
+│   ├── runReview.ts             Chạy Gemini hoặc bản mô phỏng, dùng chung cho đội thi và chấm thử
 │   ├── review.ts                Rubric mẫu, kiểu kết quả và hàm chấm mô phỏng
 │   └── providers/
-│       ├── types.ts             Giao diện chung của nhà cung cấp AI
-│       └── gemini.ts            Gọi Gemini, dựng prompt, kiểm tra kết quả
+│       ├── catalog.ts           Danh sách nhà cung cấp, model mặc định (dùng được ở trình duyệt)
+│       ├── index.ts             Chọn nhà cung cấp, đọc key của Hustly từ biến môi trường
+│       ├── prompt.ts            Dựng prompt, JSON Schema, kiểm tra và kẹp điểm trả về
+│       ├── gemini.ts, claude.ts, openai.ts   Gọi API của từng nhà cung cấp (openai.ts cũng chạy DeepSeek)
+│       └── types.ts             Kiểu hàm gọi nhà cung cấp
 ├── public/
 │   └── icons/                   Chấm trạng thái (xanh, vàng, đỏ) xuất từ Figma
 ├── docs/

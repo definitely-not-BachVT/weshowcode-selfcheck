@@ -1,18 +1,18 @@
 import type { Status } from "@/components/ui";
-import type { Criterion } from "./contests";
+import type { Criterion, ScoringMode, SelfCheck } from "./contests";
 
 export type Finding = { kind: "found" | "missing"; text: string };
 export type CriterionResult = {
   id: string;
   name: string;
-  weight: number;
+  weight: number; // points this criterion can add to the total: a percentage in weighted mode, max points in points mode
   score: number;
   status: Status;
   asks: string;
   findings: Finding[];
   fix?: { text: string; pts: number };
 };
-export type Review = { total: number; criteria: CriterionResult[]; source: "gemini" | "simulated" };
+export type Review = { total: number; criteria: CriterionResult[]; mode: ScoringMode; source: "gemini" | "simulated" };
 
 type Check = { re: RegExp; found: string; missing: string; fix: string };
 type Rule = { id: string; name: string; weight: number; asks: string; checks: Check[] };
@@ -75,8 +75,8 @@ export const RULES: Rule[] = [
 
 const clip = (s: string) => (s.length > 90 ? `${s.slice(0, 87)}…` : s);
 
-// The keyword checks only exist for the sample rubric's criteria.
-export const canSimulate = (criteria: Criterion[]) => criteria.every((c) => RULES.some((r) => r.id === c.id));
+// The keyword checks only exist for the sample rubric's criteria, scored by weight.
+export const canSimulate = (s: SelfCheck) => s.scoringConfig.mode === "weighted_percentage" && s.criteria.every((c) => RULES.some((r) => r.id === c.id));
 
 // Simulated review: keyword checks stand in for the AI call. Names, weights and questions come from the contest config.
 export function reviewDraft(draft: string, custom?: Criterion[]): Review {
@@ -100,5 +100,5 @@ export function reviewDraft(draft: string, custom?: Criterion[]): Review {
     const status: Status = ratio >= 0.8 ? "strong" : ratio >= 0.5 ? "gap" : "weak";
     return { id: r.id, name: r.name, weight: r.weight, score: Math.round(r.weight * ratio), status, asks: r.asks, findings, fix };
   });
-  return { total: criteria.reduce((n, c) => n + c.score, 0), criteria, source: "simulated" };
+  return { total: criteria.reduce((n, c) => n + c.score, 0), criteria, mode: "weighted_percentage", source: "simulated" };
 }

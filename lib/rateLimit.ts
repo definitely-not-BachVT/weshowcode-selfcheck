@@ -23,6 +23,6 @@ export function rateLimited(req: Request, max = 10, windowMs = 60_000, hourlyCap
   hits.delete(ip); // re-insert below so the Map order stays oldest-first
   if (hits.size >= MAX_IPS) hits.delete(hits.keys().next().value!);
   hits.set(ip, [...recent, now]);
-  all.push(now);
+  if (hourlyCap !== Infinity) all.push(now);
   return false;
 }
