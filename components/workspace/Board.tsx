@@ -4,17 +4,21 @@ import { useRef, useState } from "react";
 import { Button, Toggle } from "@/components/ui";
 import { useLocal, setLocal } from "@/lib/useLocal";
 import { useNow } from "@/lib/useNow";
-import { sortTasks, STATUS_LABEL } from "@/lib/workspaceView";
-import { STATUSES, type Status, type Task, type Workspace, type WorkspaceBody } from "@/lib/workspace";
+import { countdown, sortTasks, STATUS_LABEL } from "@/lib/workspaceView";
+import { STATUSES, type Links, type Status, type Task, type Workspace, type WorkspaceBody } from "@/lib/workspace";
+import SubmissionHub from "./SubmissionHub";
 import TaskCard from "./TaskCard";
 import TaskDialog from "./TaskDialog";
+import TeamLoad from "./TeamLoad";
 
 type Criterion = { id: string; name: string };
+// end is an ISO time, or null when the organizer's date could not be read.
+export type Milestone = { id: string; name: string; end: string | null };
 type SaveState = "saved" | "saving" | "error";
 const body = (w: Workspace): WorkspaceBody => ({ teamName: w.teamName, members: w.members, tasks: w.tasks, links: w.links });
 const blank = (): Task => ({ id: crypto.randomUUID(), title: "", status: "todo", priority: "medium", criterionIds: [], subtasks: [] });
 
-export default function Board({ initial, roundName, criteria }: { initial: Workspace; roundName: string; criteria: Criterion[] }) {
+export default function Board({ initial, roundName, roundId, competitionId, milestones, criteria }: { initial: Workspace; roundName: string; roundId: string; competitionId: string; milestones: Milestone[]; criteria: Criterion[] }) {
   const [ws, setWs] = useState(initial);
   const [editing, setEditing] = useState<{ task: Task; isNew: boolean } | null>(null);
   const [onlyHigh, setOnlyHigh] = useState(false);
@@ -57,16 +61,20 @@ export default function Board({ initial, roundName, criteria }: { initial: Works
     } catch { setSave("error"); setNotice("Could not reach the server. Your last change is not saved."); }
     finally { busy.current = false; }
   }
-  function change(tasks: Task[]) {
-    latest.current = { ...latest.current, tasks };
+  function commit(patch: { tasks?: Task[]; links?: Links }) {
+    latest.current = { ...latest.current, ...patch };
     setWs(latest.current);
     setSave("saving"); setNotice("");
     void flush();
   }
+  const change = (tasks: Task[]) => commit({ tasks });
   const upsert = (t: Task) => change(ws.tasks.some((x) => x.id === t.id) ? ws.tasks.map((x) => (x.id === t.id ? t : x)) : [...ws.tasks, t]);
   const move = (t: Task, status: Status) => change(ws.tasks.map((x) => (x.id === t.id ? { ...x, status } : x)));
 
   const nameOf = (id?: string) => ws.members.find((m) => m.id === id)?.name;
+  const roundEnd = milestones.find((m) => m.id === roundId)?.end;
+  const deadline = roundEnd ? Date.parse(roundEnd) : null;
+  const left = deadline && now ? countdown(deadline - now) : null;
   const critName = (id: string) => criteria.find((c) => c.id === id)?.name ?? id;
   const visible = (t: Task) => (!onlyHigh || t.priority === "urgent" || t.priority === "high") && (!onlyMine || (!!me && t.assigneeId === me));
   const filtered = onlyHigh || onlyMine;
@@ -78,6 +86,11 @@ export default function Board({ initial, roundName, criteria }: { initial: Works
           <p className="text-[13px] font-medium text-muted">{roundName}</p>
           <h1 className="font-display text-[32px] font-bold leading-10 tracking-[-0.03em]">{ws.teamName}</h1>
         </div>
+        {deadline && (
+          <p className="text-[15px] font-semibold">
+            {left ? <>{left} <span className="font-medium text-muted">until this round closes</span></> : <span className="text-bad-text">This round has closed</span>}
+          </p>
+        )}
         <p role="status" className={`text-[13px] font-medium ${save === "error" ? "text-bad-text" : "text-muted"}`}>
           {save === "saving" ? "Saving…" : save === "error" ? "Not saved" : "All changes saved"}
         </p>
@@ -118,6 +131,22 @@ export default function Board({ initial, roundName, criteria }: { initial: Works
             </section>
           );
         })}
+      </div>
+
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-3">
+        <TeamLoad ws={ws} tasks={ws.tasks} now={now} />
+        <SubmissionHub links={ws.links} onSave={(links) => commit({ links })} selfCheckHref={criteria.length ? `/competitions/${competitionId}` : undefined} />
+        <section aria-labelledby="ms-h" className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4">
+          <h2 id="ms-h" className="text-[15px] font-semibold">Milestones</h2>
+          <ol className="flex flex-col gap-2">
+            {milestones.map((m) => (
+              <li key={m.id} className="flex items-center justify-between gap-2 text-[15px] font-medium">
+                <span className={m.id === roundId ? "text-foreground" : "text-text"}>{m.name}</span>
+                <span className="text-[13px] text-muted">{m.end && now ? (Date.parse(m.end) < now ? "Closed" : new Date(m.end).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Ho_Chi_Minh" })) : ""}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
       </div>
 
       {editing && (

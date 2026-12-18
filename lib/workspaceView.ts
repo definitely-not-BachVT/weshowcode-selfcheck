@@ -40,3 +40,21 @@ export function toLocalInput(iso?: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 export const fromLocalInput = (v: string): string | undefined => (v ? new Date(v).toISOString() : undefined);
+
+// "3d 4h left", "5h 20m left", "12m left"; null once the time has passed.
+export function countdown(ms: number): string | null {
+  if (ms <= 0) return null;
+  const m = Math.floor(ms / 60_000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
+  return d ? `${d}d ${h}h left` : h ? `${h}h ${m % 60}m left` : `${Math.max(1, m)}m left`;
+}
+
+// Open work per member (done tasks do not count) and how much of it is overdue. Unassigned work is listed apart.
+export type Load = { id: string; name: string; open: number; overdue: number };
+export function teamLoad(members: { id: string; name: string }[], tasks: Task[], now: number): { members: Load[]; unassigned: number } {
+  const open = tasks.filter((t) => t.status !== "done");
+  const late = (t: Task) => dueState(t, now) === "overdue";
+  return {
+    members: members.map((m) => { const mine = open.filter((t) => t.assigneeId === m.id); return { id: m.id, name: m.name, open: mine.length, overdue: mine.filter(late).length }; }),
+    unassigned: open.filter((t) => !t.assigneeId || !members.some((m) => m.id === t.assigneeId)).length,
+  };
+}
