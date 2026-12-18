@@ -21,21 +21,21 @@ export default function DashboardPage() {
 
       <div className="grid gap-4 sm:grid-cols-3">
         {STATS.map(([k, v]) => (
-          <div key={k} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-e1">
+          <div key={k} className="rounded-2xl border border-border bg-surface p-6 shadow-e1">
             <p className="font-display text-[28px] font-bold leading-8 tracking-tight">{v}</p>
-            <p className="text-[13px] font-medium text-slate-400">{k}</p>
+            <p className="text-[13px] font-medium text-muted">{k}</p>
           </div>
         ))}
       </div>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-e1">
+      <section className="rounded-2xl border border-border bg-surface p-6 shadow-e1">
         <h2 className="font-display text-[22px] font-bold leading-[30px]">Average score by criterion</h2>
         <div className="mt-2 overflow-x-auto">
           <div className="min-w-[560px]">
             {ROWS.map((r) => <CriterionRow key={r.name} name={r.name} weight={r.weight} score={r.avg} status={r.status} />)}
           </div>
         </div>
-        <p className="mt-4 text-[13px] font-medium text-slate-600">Most common gap: no answer to who pays and why (Vision).</p>
+        <p className="mt-4 text-[13px] font-medium text-text">Most common gap: no answer to who pays and why (Vision).</p>
       </section>
     </div>
   );

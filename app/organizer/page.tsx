@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import CriterionCard from "@/components/organizer/CriterionCard";
-import { field, Switch } from "@/components/organizer/controls";
+import { field, Req, Switch } from "@/components/organizer/controls";
 import AiProviderSettings from "@/components/organizer/AiProviderSettings";
 import ScoringSettings from "@/components/organizer/ScoringSettings";
 import TestPanel from "@/components/organizer/TestPanel";
@@ -53,7 +53,7 @@ function SelfCheckForm({ initial, onSave, token, competitionId, roundId }: { ini
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="flex flex-col gap-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-e1 sm:p-8">
+      <div className="flex flex-col gap-6 rounded-2xl border border-border bg-surface p-6 shadow-e1 sm:p-8">
         <div className="flex items-center justify-between gap-4">
           <span id="selfcheck-label" className="text-base font-medium">Use AI Self-Check provided by Hustly for this round</span>
           <Switch checked={enabled} onChange={(v) => patch({ enabled: v })} labelId="selfcheck-label" />
@@ -69,7 +69,7 @@ function SelfCheckForm({ initial, onSave, token, competitionId, roundId }: { ini
                 <p aria-hidden className="mr-auto text-base font-medium">Rubric</p>
                 <Badge tone={points || total === 100 ? "success" : "warning"}>{points ? `Total ${total} pts` : `Total weight ${total}%`}</Badge>
                 <Button
-                  variant="secondary" disabled={criteria.length >= 10}
+                  variant="dashed" disabled={criteria.length >= 10}
                   onClick={() => patch({ criteria: [...criteria, { id: `c-${Date.now().toString(36)}`, name: "New criterion", weight: 10, maxPoints: 10, asks: "What should this criterion check?", aiGrading: emptyGrading() }] })}
                 >
                   + Add criterion
@@ -90,7 +90,7 @@ function SelfCheckForm({ initial, onSave, token, competitionId, roundId }: { ini
         )}
       </div>
 
-      <aside aria-label="Save settings" className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-e1 lg:sticky lg:top-6 lg:max-h-[calc(100vh-48px)] lg:overflow-y-auto">
+      <aside aria-label="Save settings" className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-6 shadow-e1 lg:sticky lg:top-6 lg:max-h-[calc(100vh-48px)] lg:overflow-y-auto">
         {enabled && (
           <div className="flex flex-col gap-1">
             <Overline>{points ? "Total points" : "Total weight"}</Overline>
@@ -147,14 +147,14 @@ export default function OrganizerPage() {
       <div className="flex max-w-[720px] flex-col gap-3">
         <Overline>Organizer</Overline>
         <h1 className="font-display text-[32px] font-bold leading-10 tracking-[-0.03em]">AI Self-Check settings</h1>
-        <p className="text-base leading-6 text-slate-600">Turn Self-Check on for a round and set its rubric. Participants score drafts against it. It is advisory, runs alongside your normal submission, and has no deadline of its own.</p>
+        <p className="text-base leading-6 text-text">Turn Self-Check on for a round and set its rubric. Participants score drafts against it. It is advisory, runs alongside your normal submission, and has no deadline of its own.</p>
       </div>
 
       {!comps ? (
-        <div className="flex max-w-[480px] flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-6 shadow-e1">
-          <label htmlFor="token" className="text-base font-medium">Organizer passcode</label>
+        <div className="flex max-w-[480px] flex-col gap-3 rounded-2xl border border-border bg-surface p-6 shadow-e1">
+          <label htmlFor="token" className="text-base font-medium">Organizer passcode<Req /></label>
           <input id="token" type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" className={field} />
-          <p className="text-[13px] font-medium text-slate-400">Demo only: set ORGANIZER_TOKEN on the server. Local development accepts &quot;demo&quot;.</p>
+          <p className="text-[13px] font-medium text-muted">Demo only: set ORGANIZER_TOKEN on the server. Local development accepts &quot;demo&quot;.</p>
           {error && <p role="alert" className="text-[13px] font-medium text-bad-text">{error}</p>}
           <div><Button onClick={load} disabled={!token}>Open settings</Button></div>
         </div>

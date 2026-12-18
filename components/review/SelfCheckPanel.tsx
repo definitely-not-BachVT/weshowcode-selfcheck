@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import ReviewDashboard, { type Run } from "@/components/review/ReviewDashboard";
-import { Badge, Button, Overline } from "@/components/ui";
+import { Badge, Button, inputBase, Overline } from "@/components/ui";
 import type { PublicCriterion, ScoringMode } from "@/lib/contests";
 import type { Review } from "@/lib/review";
 
@@ -40,12 +40,12 @@ export default function SelfCheckPanel({ competitionId, roundId, mode, criteria 
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-6 shadow-e1">
+      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-6 shadow-e1">
         <div className="flex flex-wrap items-center gap-2">
           <Overline>AI Self-Check</Overline>
           {criteria.map((c) => <Badge key={c.id}>{c.name} {mode === "points" ? `${c.maxPoints} pts` : `${c.weight}%`}</Badge>)}
         </div>
-        <p className="text-base leading-6 text-slate-600">
+        <p className="text-base leading-6 text-text">
           Paste a draft and get scored against this round&apos;s public rubric, as many times as you like. This runs alongside the
           normal submission and has no deadline of its own.
         </p>
@@ -56,7 +56,7 @@ export default function SelfCheckPanel({ competitionId, roundId, mode, criteria 
           onChange={(e) => setDraft(e.target.value)}
           rows={8}
           placeholder="Paste your draft here"
-          className="w-full resize-y rounded-lg border border-slate-200 p-3 text-base leading-6 placeholder:text-slate-400"
+          className={`w-full resize-y ${inputBase}`}
         />
         {error && <p role="alert" className="text-[13px] font-medium text-bad-text">{error}</p>}
         <div className="flex gap-3">

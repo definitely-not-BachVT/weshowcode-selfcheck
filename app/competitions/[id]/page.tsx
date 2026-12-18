@@ -14,25 +14,25 @@ export default async function CompetitionPage({ params }: { params: Promise<{ id
 
   return (
     <div className="flex flex-col gap-8">
-      <Link href="/competitions" className="text-[15px] font-medium text-blue-700 hover:underline">← All competitions</Link>
+      <Link href="/competitions" className="text-[15px] font-medium text-link hover:underline">← All competitions</Link>
 
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-e1">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface p-4 shadow-e1">
         <div className="mr-auto">
           <h1 className="font-display text-[32px] font-bold leading-10 tracking-[-0.03em]">{comp.name}</h1>
-          <p className="text-[13px] font-medium leading-[18px] text-slate-400">Hosted by {comp.host}</p>
+          <p className="text-[13px] font-medium leading-[18px] text-muted">Hosted by {comp.host}</p>
         </div>
         {comp.tags.map((t) => <Badge key={t}>{t}</Badge>)}
       </div>
 
       <ol className="flex flex-col gap-6">
         {comp.rounds.map((r) => (
-          <li key={r.id} className="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-soft p-6">
+          <li key={r.id} className="flex flex-col gap-4 rounded-3xl border border-border bg-inset p-6">
             <div className="flex flex-wrap items-center gap-3">
               <h2 className="mr-auto font-display text-[22px] font-bold leading-[30px]">{r.name}</h2>
-              {r.selfCheck && <Badge tone="blue">Self-Check on</Badge>}
+              {r.selfCheck && <Badge tone="success">Self-Check on</Badge>}
             </div>
-            <p className="text-base leading-6 text-slate-600">{r.description}</p>
-            <p className="text-[13px] font-medium leading-[18px] text-slate-400">Start {r.start} · End {r.end}</p>
+            <p className="text-base leading-6 text-text">{r.description}</p>
+            <p className="text-[13px] font-medium leading-[18px] text-muted">Start {r.start} · End {r.end}</p>
             {r.selfCheck && <SelfCheckPanel competitionId={comp.id} roundId={r.id} mode={r.selfCheck.mode} criteria={r.selfCheck.criteria} />}
           </li>
         ))}

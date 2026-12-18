@@ -1,9 +1,11 @@
 import type { ButtonHTMLAttributes } from "react";
 
 const BTN = {
-  primary: "bg-blue-600 text-white hover:bg-blue-700",
-  secondary: "bg-white border border-slate-200 text-navy-900 hover:bg-soft",
-  ghost: "text-navy-700 hover:bg-blue-50",
+  primary: "bg-primary text-primary-fg shadow-glow hover:bg-primary-hover",
+  secondary: "border border-border-strong bg-transparent text-foreground hover:bg-inset",
+  ghost: "text-text hover:bg-inset hover:text-foreground",
+  // add-new areas: dashed outline, as an invitation rather than an action
+  dashed: "border border-dashed border-border-strong bg-transparent text-text hover:bg-inset hover:text-foreground",
 };
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -16,7 +18,7 @@ export function Button({ variant = "primary", size = "M", className = "", ...res
   return (
     <button
       {...rest}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg text-[15px] font-semibold leading-5 transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${pad} ${BTN[variant]} ${className}`}
+      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-full text-[15px] font-semibold leading-5 transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none ${pad} ${BTN[variant]} ${className}`}
     />
   );
 }
