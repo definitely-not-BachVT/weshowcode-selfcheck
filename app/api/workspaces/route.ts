@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { fail } from "@/lib/runReview";
-import { scopeLimited } from "@/lib/rateLimit";
+import { clientIp, scopeLimited } from "@/lib/rateLimit";
 import { getCompetition } from "@/lib/store";
 import { checkMembers, checkName, newWorkspace } from "@/lib/workspace";
 import { addWorkspace } from "@/lib/workspaceStore";
@@ -17,7 +17,9 @@ export async function POST(req: Request) {
   const bad = checkName(teamName, "Team name") ?? checkMembers(names);
   if (bad) return fail(bad, 400);
 
-  // Server-wide cap on new boards per hour: this endpoint has no login, so it must not be a free way to fill memory.
+  // No login here, so creation is capped per hour: per IP when the IP can be trusted (TRUSTED_PROXY), and for the whole server.
+  const ip = clientIp(req);
+  if (ip !== "shared" && scopeLimited(`workspace-create/${ip}`, 10)) return fail("Too many new boards from your network. Try again later.", 429);
   if (scopeLimited("workspace-create", Number(process.env.WORKSPACE_HOURLY_CAP ?? 60))) return fail("Too many new boards right now. Try again later.", 429);
 
   const ws = newWorkspace(comp, round, teamName, names);
