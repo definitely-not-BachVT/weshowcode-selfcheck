@@ -1,0 +1,150 @@
+import type { BoardTemplateTask, Competition, Round } from "./contests";
+
+export const STATUSES = ["todo", "doing", "review", "done"] as const;
+export const PRIORITIES = ["urgent", "high", "medium", "low"] as const;
+export type Status = (typeof STATUSES)[number];
+export type Priority = (typeof PRIORITIES)[number];
+export type Subtask = { text: string; done: boolean };
+// due is an ISO date-time (UTC). criterionIds point at the round's rubric, so the board shows where effort goes.
+export type Task = { id: string; title: string; status: Status; priority: Priority; due?: string; criterionIds: string[]; assigneeId?: string; subtasks: Subtask[] };
+export type Member = { id: string; name: string };
+export type Links = { github: string; figma: string; slides: string; video: string; memo: string };
+export const LINK_KEYS = ["github", "figma", "slides", "video", "memo"] as const;
+export type Workspace = { id: string; competitionId: string; roundId: string; teamName: string; members: Member[]; tasks: Task[]; links: Links; version: number };
+// What a team edits. The server owns id, competitionId, roundId and version.
+export type WorkspaceBody = Pick<Workspace, "teamName" | "members" | "tasks" | "links">;
+// A starter task, from the organizer's template or Hustly's defaults. dueDaysBefore counts back from the round's end.
+export type TemplateTask = BoardTemplateTask;
+
+// ---- Dates. Round dates are text such as "19/12/2026 23:59" or "10/12/2026", in Vietnam time (UTC+7).
+const DATE_RE = /^(\d{2})\/(\d{2})\/(\d{4})(?: (\d{2}):(\d{2}))?$/;
+export function parseRoundDate(s: string, endOfDay = false): Date | null {
+  const m = DATE_RE.exec(s.trim());
+  if (!m) return null;
+  const [, d, mo, y, h, mi] = m.map(Number);
+  const hasTime = m[4] !== undefined;
+  const ms = Date.UTC(y, mo - 1, d, (hasTime ? h : endOfDay ? 23 : 0) - 7, hasTime ? mi : endOfDay ? 59 : 0, endOfDay && !hasTime ? 59 : 0);
+  return Number.isNaN(ms) ? null : new Date(ms);
+}
+export const roundEnd = (r: Round) => parseRoundDate(r.end, true);
+
+// ---- Default templates, by contest type. Rubric ids that the round does not have are dropped when a board is created.
+const T = (title: string, priority: Priority, dueDaysBefore: number, criterionIds: string[] = []): TemplateTask => ({ title, priority, criterionIds, dueDaysBefore });
+const TEMPLATES = {
+  hackathon: [
+    T("Lock the idea and the user problem", "high", 6, ["insight", "vision"]),
+    T("Write the founder memo draft", "high", 4, ["vision", "practicality"]),
+    T("Build the clickable prototype", "urgent", 3, ["prototype", "product"]),
+    T("Plan cost, data and operations", "medium", 3, ["practicality"]),
+    T("Run AI Self-Check and fix the top gaps", "high", 1),
+    T("Record the demo and submit", "urgent", 0),
+  ],
+  pitch: [
+    T("Talk to 5 people with the problem", "high", 6, ["problem"]),
+    T("Define the solution and why it beats today's options", "high", 5, ["solution"]),
+    T("Size the market and the paying customer", "medium", 4, ["market"]),
+    T("Draft the pitch deck", "high", 3, ["delivery"]),
+    T("Run AI Self-Check and fix the top gaps", "high", 2),
+    T("Rehearse and submit", "urgent", 0, ["delivery"]),
+  ],
+  case: [
+    T("Define the problem and its scope", "high", 6),
+    T("Research the market and competitors", "medium", 5),
+    T("Frame the recommended solution", "high", 4),
+    T("Build the numbers behind it", "medium", 3),
+    T("Write the slides", "high", 2),
+    T("Run AI Self-Check and submit", "urgent", 0),
+  ],
+} satisfies Record<string, TemplateTask[]>;
+
+export function templateFor(c: Competition): TemplateTask[] {
+  if (c.boardTemplate?.length) return c.boardTemplate;
+  const tags = c.tags.join(" ").toLowerCase();
+  return TEMPLATES[tags.includes("pitch") ? "pitch" : tags.includes("case") ? "case" : "hackathon"];
+}
+
+const DAY = 86_400_000;
+// A due date that already passed (a team that starts late) becomes the round's end, so it is not born overdue by a made-up date.
+export function tasksFromTemplate(tpl: TemplateTask[], round: Round, now = Date.now()): Task[] {
+  const end = roundEnd(round);
+  const known = new Set(round.selfCheck?.enabled ? round.selfCheck.criteria.map((c) => c.id) : []);
+  return tpl.map((t) => {
+    let due: Date | undefined = end ? new Date(end.getTime() - t.dueDaysBefore * DAY) : undefined;
+    if (due && end && due.getTime() < now) due = end;
+    return {
+      id: crypto.randomUUID(), title: t.title, status: "todo", priority: t.priority,
+      due: due?.toISOString(), criterionIds: t.criterionIds.filter((id) => known.has(id)), subtasks: [],
+    };
+  });
+}
+
+export function newWorkspace(c: Competition, round: Round, teamName: string, memberNames: string[]): Workspace {
+  return {
+    id: crypto.randomUUID(), competitionId: c.id, roundId: round.id, teamName,
+    members: memberNames.map((name) => ({ id: crypto.randomUUID(), name })),
+    tasks: tasksFromTemplate(templateFor(c), round),
+    links: { github: "", figma: "", slides: "", video: "", memo: "" }, version: 1,
+  };
+}
+
+// ---- Validation. Everything from the client is untrusted.
+const MAX_MEMBERS = 8, MAX_TASKS = 100, MAX_SUBTASKS = 10;
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => (v && typeof v === "object" ? (v as Obj) : {});
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+
+export function checkName(name: string, what: string): string | null {
+  return name && name.length <= 40 ? null : `${what} must be 1 to 40 characters.`;
+}
+export function checkMembers(names: string[]): string | null {
+  if (names.length < 1 || names.length > MAX_MEMBERS) return `A team has 1 to ${MAX_MEMBERS} members.`;
+  return names.map((n) => checkName(n, "Member names")).find(Boolean) ?? null;
+}
+
+// Turns an untrusted body into what a team may save, or an error message. round gives the rubric ids tasks may point at.
+export function parseWorkspaceBody(v: unknown, round: Round): WorkspaceBody | string {
+  const b = obj(v);
+  const teamName = str(b.teamName);
+  const bad = checkName(teamName, "Team name");
+  if (bad) return bad;
+  const members: Member[] = arr(b.members).map((m) => ({ id: str(obj(m).id), name: str(obj(m).name) }));
+  const memberErr = checkMembers(members.map((m) => m.name));
+  if (memberErr) return memberErr;
+  if (members.some((m) => !m.id || m.id.length > 60) || new Set(members.map((m) => m.id)).size !== members.length) return "Member ids must be unique.";
+
+  const rubric = new Set(round.selfCheck?.enabled ? round.selfCheck.criteria.map((c) => c.id) : []);
+  const rawTasks = arr(b.tasks);
+  if (rawTasks.length > MAX_TASKS) return `A board has at most ${MAX_TASKS} tasks.`;
+  const tasks: Task[] = [];
+  for (const x of rawTasks) {
+    const t = obj(x);
+    const title = str(t.title);
+    const due = str(t.due);
+    const assigneeId = str(t.assigneeId);
+    const criterionIds = arr(t.criterionIds).map(str);
+    const subtasks = arr(t.subtasks).map((s) => ({ text: str(obj(s).text), done: obj(s).done === true }));
+    if (!title || title.length > 120) return "Every task needs a title of up to 120 characters.";
+    if (!STATUSES.includes(t.status as Status)) return "Unknown task status.";
+    if (!PRIORITIES.includes(t.priority as Priority)) return "Unknown task priority.";
+    if (due && Number.isNaN(Date.parse(due))) return "A task has an invalid due date.";
+    if (assigneeId && !members.some((m) => m.id === assigneeId)) return "A task is assigned to someone who is not on the team.";
+    if (criterionIds.some((id) => !rubric.has(id))) return "A task points at a rubric criterion this round does not have.";
+    if (subtasks.length > MAX_SUBTASKS || subtasks.some((s) => !s.text || s.text.length > 120)) return `Subtasks: up to ${MAX_SUBTASKS}, each 1 to 120 characters.`;
+    const id = str(t.id);
+    if (!id || id.length > 60) return "Every task needs an id.";
+    tasks.push({ id, title, status: t.status as Status, priority: t.priority as Priority, due: due ? new Date(due).toISOString() : undefined, criterionIds: [...new Set(criterionIds)], assigneeId: assigneeId || undefined, subtasks });
+  }
+  if (new Set(tasks.map((t) => t.id)).size !== tasks.length) return "Task ids must be unique.";
+
+  const rawLinks = obj(b.links);
+  const links = Object.fromEntries(LINK_KEYS.map((k) => [k, str(rawLinks[k])])) as Links;
+  for (const k of LINK_KEYS) {
+    if (!links[k]) continue;
+    // Only web links: these are rendered as <a href>, and javascript: or data: URLs must never get through.
+    let ok = links[k].length <= 300;
+    try { ok = ok && /^https?:$/.test(new URL(links[k]).protocol); } catch { ok = false; }
+    if (!ok) return `The ${k} link must be a web address starting with http:// or https://.`;
+  }
+  return { teamName, members, tasks, links };
+}

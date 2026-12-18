@@ -15,7 +15,9 @@ export type Criterion = { id: string; name: string; weight: number; maxPoints: n
 export type AiProvider = { source: "hustly" | "own"; provider: ProviderId; model: string; apiKey?: string; keyHint?: string };
 export type SelfCheck = { enabled: boolean; scoringConfig: ScoringConfig; aiProvider: AiProvider; criteria: Criterion[]; guardrails: string };
 export type Round = { id: string; name: string; description: string; start: string; end: string; selfCheck?: SelfCheck };
-export type Competition = { id: string; name: string; host: string; tags: string[]; rounds: Round[] };
+// An organizer's starter board for a competition (see lib/workspace.ts). Teams get a copy and may edit it freely.
+export type BoardTemplateTask = { title: string; priority: "urgent" | "high" | "medium" | "low"; criterionIds: string[]; dueDaysBefore: number };
+export type Competition = { id: string; name: string; host: string; tags: string[]; rounds: Round[]; boardTemplate?: BoardTemplateTask[] };
 
 // What a participant may see: the public rubric, never the AI grading rules or guardrails.
 export type PublicCriterion = Pick<Criterion, "id" | "name" | "weight" | "maxPoints" | "asks">;
