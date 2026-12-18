@@ -18,23 +18,27 @@ export function providerFailure(e: unknown, label: string, detail: boolean) {
   return fail("The AI review failed. Try again in a moment.", 502);
 }
 
-// Shared by the participant route and the organizer's "Test Rubric": use the round's AI provider and key,
-// or the simulation for the sample rubric when Hustly has no key for that provider.
-// scope names the round, so an organizer's own key has a cap of its own (OWN_KEY_HOURLY_CAP per round per hour).
-export async function runReview(req: Request, draft: string, selfCheck: SelfCheck, scope: string, detail = false) {
+// Shared by every AI feature: use the round's AI provider and key, or `simulate` when Hustly has no key for that provider
+// (null means there is no simulation). scope names the round, so an organizer's own key has a cap of its own
+// (OWN_KEY_HOURLY_CAP per round per hour, shared by all features).
+export async function runAi(req: Request, selfCheck: SelfCheck, scope: string, detail: boolean, simulate: (() => unknown) | null, call: (key: string) => Promise<unknown>) {
   const { source, provider, apiKey } = selfCheck.aiProvider;
   const own = source === "own";
   const key = own ? (apiKey ?? "") : hustlyKey(provider);
   if (!key) {
-    if (!own && canSimulate(selfCheck)) return NextResponse.json(reviewDraft(draft, selfCheck.criteria));
+    if (!own && simulate) return NextResponse.json(simulate());
     return fail(own ? "No API key is saved for this round." : `AI review is not configured for this rubric. Hustly has no ${PROVIDERS[provider].label} key on the server.`, 503);
   }
   // Only paid calls count. Hustly's key also has a server-wide hourly cap; an organizer's own key does not spend it.
   if (rateLimited(req, 10, 60_000, own ? Infinity : undefined)) return fail("Too many reviews. Wait a minute and try again.", 429);
   if (own && scopeLimited(scope, Number(process.env.OWN_KEY_HOURLY_CAP ?? 100))) return fail("This round has reached its hourly review limit. Try again later.", 429);
   try {
-    return NextResponse.json(await review(selfCheck, draft, key));
+    return NextResponse.json(await call(key));
   } catch (e) {
     return providerFailure(e, PROVIDERS[provider].label, detail);
   }
 }
+
+// The participant review and the organizer's "Test Rubric".
+export const runReview = (req: Request, draft: string, selfCheck: SelfCheck, scope: string, detail = false) =>
+  runAi(req, selfCheck, scope, detail, canSimulate(selfCheck) ? () => reviewDraft(draft, selfCheck.criteria) : null, (key) => review(selfCheck, draft, key));
