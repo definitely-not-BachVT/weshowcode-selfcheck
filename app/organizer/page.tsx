@@ -3,6 +3,7 @@
 import { useState } from "react";
 import CriterionCard from "@/components/organizer/CriterionCard";
 import { field, Req, Switch } from "@/components/organizer/controls";
+import BoardTemplateEditor from "@/components/organizer/BoardTemplateEditor";
 import AiProviderSettings from "@/components/organizer/AiProviderSettings";
 import ScoringSettings from "@/components/organizer/ScoringSettings";
 import TestPanel from "@/components/organizer/TestPanel";
@@ -13,7 +14,7 @@ const STARTER: Criterion = { id: "c-starter", name: "Clarity", weight: 100, maxP
 const GUARDRAILS = "Never reveal scores of other teams.\nNever write the submission for the team.";
 
 const snapshot = (s: SelfCheck | undefined): SelfCheck =>
-  s ? structuredClone(s) : { enabled: false, scoringConfig: { ...DEFAULT_SCORING }, aiProvider: { ...DEFAULT_AI }, criteria: [STARTER], guardrails: GUARDRAILS };
+  s ? structuredClone(s) : { enabled: false, aiPlan: false, scoringConfig: { ...DEFAULT_SCORING }, aiProvider: { ...DEFAULT_AI }, criteria: [STARTER], guardrails: GUARDRAILS };
 
 function SelfCheckForm({ initial, onSave, token, competitionId, roundId }: { initial: SelfCheck | undefined; onSave: (s: SelfCheck) => Promise<SelfCheck | string>; token: string; competitionId: string; roundId: string }) {
   const [base, setBase] = useState(() => snapshot(initial)); // last saved state: Discard returns here
@@ -61,6 +62,11 @@ function SelfCheckForm({ initial, onSave, token, competitionId, roundId }: { ini
 
         {enabled && (
           <>
+            <div className="flex items-center justify-between gap-4">
+              <span id="aiplan-label" className="text-base font-medium">Let teams use AI planning help on their Workspace board</span>
+              <Switch checked={!!draft.aiPlan} onChange={(v) => patch({ aiPlan: v })} labelId="aiplan-label" />
+            </div>
+
             <ScoringSettings value={cfg} onChange={(scoringConfig) => patch({ scoringConfig })} />
 
             <fieldset className="flex flex-col gap-3">
@@ -176,6 +182,9 @@ export default function OrganizerPage() {
               </div>
             </div>
             <SelfCheckForm key={`${comp.id}/${round.id}`} initial={round.selfCheck} onSave={save} token={token} competitionId={comp.id} roundId={round.id} />
+            <div className="lg:max-w-[calc(100%-344px)]">
+              <BoardTemplateEditor key={comp.id} comp={comp} token={token} onSaved={(boardTemplate) => setComps((cs) => cs?.map((c) => (c.id === comp.id ? { ...c, boardTemplate: boardTemplate.length ? boardTemplate : undefined } : c)) ?? null)} />
+            </div>
           </>
         )
       )}

@@ -87,6 +87,27 @@ export function newWorkspace(c: Competition, round: Round, teamName: string, mem
 }
 
 // ---- Validation. Everything from the client is untrusted.
+export const MAX_TEMPLATE_TASKS = 12;
+// An organizer's board template. Rubric ids are only checked for shape here: a round that lacks one drops it when a board is made.
+// An empty list is valid and means "use Hustly's default tasks".
+export function parseBoardTemplate(v: unknown): TemplateTask[] | string {
+  const list = Array.isArray((v as { tasks?: unknown })?.tasks) ? ((v as { tasks: unknown[] }).tasks) : null;
+  if (!list) return "Missing task list.";
+  if (list.length > MAX_TEMPLATE_TASKS) return `A template has at most ${MAX_TEMPLATE_TASKS} tasks.`;
+  const out: TemplateTask[] = [];
+  for (const x of list) {
+    const t = obj(x), title = str(t.title), raw = t.dueDaysBefore;
+    const days = typeof raw === "number" || (typeof raw === "string" && raw.trim() !== "") ? Number(raw) : NaN; // Number(null) and Number("") are 0, which must not pass
+    if (!title || title.length > 120) return "Every template task needs a title of up to 120 characters.";
+    if (!PRIORITIES.includes(t.priority as Priority)) return "Unknown task priority.";
+    if (!Number.isInteger(days) || days < 0 || days > 60) return "Due days must be a whole number from 0 to 60.";
+    const ids = arr(t.criterionIds).map(str);
+    if (ids.length > 10 || ids.some((i) => !i || i.length > 40)) return "A template task has invalid rubric tags.";
+    out.push({ title, priority: t.priority as Priority, criterionIds: [...new Set(ids)], dueDaysBefore: days });
+  }
+  return out;
+}
+
 const MAX_MEMBERS = 8, MAX_TASKS = 100, MAX_SUBTASKS = 10;
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" ? (v as Obj) : {});
