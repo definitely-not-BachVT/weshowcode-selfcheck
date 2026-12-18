@@ -9,8 +9,6 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 
 // The client sends only ids and the draft. The rubric and the on/off switch come from the server's own copy.
 export async function POST(req: Request) {
-  if (rateLimited(req)) return fail("Too many reviews. Wait a minute and try again.", 429);
-
   const body = await req.json().catch(() => null);
   const draft = typeof body?.draft === "string" ? body.draft.trim() : "";
   if (!draft) return fail("Paste your draft first.", 400);
@@ -23,6 +21,8 @@ export async function POST(req: Request) {
 
   const key = process.env.GEMINI_API_KEY;
   if (key) {
+    // Only paid calls count: invalid requests and the free simulated review are not limited.
+    if (rateLimited(req)) return fail("Too many reviews. Wait a minute and try again.", 429);
     try {
       return NextResponse.json(await geminiReview({ draft, criteria, guardrails }, key));
     } catch (e) {
