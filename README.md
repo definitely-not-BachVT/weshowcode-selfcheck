@@ -43,6 +43,7 @@ Sau đó mở trình duyệt tại <http://localhost:3000>. Trang gốc tự chu
 | `GEMINI_MODEL` | Đổi mô hình, mặc định `gemini-2.5-flash` |
 | `TRUSTED_PROXY` | Đặt `1` khi chạy sau proxy ghi đè `x-forwarded-for` (ví dụ Vercel) để giới hạn tần suất theo từng IP. Không đặt thì mọi người dùng chung một giới hạn 10 lượt mỗi phút |
 | `REVIEW_HOURLY_CAP` | Trần tổng số lượt gọi AI mỗi giờ của cả máy chủ, mặc định 300. Chặn chi phí AI dù bị giả IP. Chỉ các lượt gọi Gemini được tính, bản mô phỏng và yêu cầu không hợp lệ thì không |
+| `OWN_KEY_HOURLY_CAP` | Trần số lượt chấm mỗi giờ cho **mỗi vòng** dùng key riêng của ban tổ chức, mặc định 100. Bảo vệ tiền của ban tổ chức, không dùng chung trần của Hustly |
 | `ORGANIZER_TOKEN` | Mã vào trang ban tổ chức. Khi chạy `npm run dev` mà chưa đặt, mã là `demo`. Bản production bắt buộc phải đặt |
 
 Các lệnh khác:

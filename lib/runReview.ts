@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { SelfCheck } from "./contests";
 import { failureStatus, hustlyKey, review } from "./providers";
 import { PROVIDERS } from "./providers/catalog";
-import { rateLimited } from "./rateLimit";
+import { rateLimited, scopeLimited } from "./rateLimit";
 import { canSimulate, reviewDraft } from "./review";
 
 export const MAX_CHARS = 20_000;
@@ -20,7 +20,8 @@ export function providerFailure(e: unknown, label: string, detail: boolean) {
 
 // Shared by the participant route and the organizer's "Test Rubric": use the round's AI provider and key,
 // or the simulation for the sample rubric when Hustly has no key for that provider.
-export async function runReview(req: Request, draft: string, selfCheck: SelfCheck, detail = false) {
+// scope names the round, so an organizer's own key has a cap of its own (OWN_KEY_HOURLY_CAP per round per hour).
+export async function runReview(req: Request, draft: string, selfCheck: SelfCheck, scope: string, detail = false) {
   const { source, provider, apiKey } = selfCheck.aiProvider;
   const own = source === "own";
   const key = own ? (apiKey ?? "") : hustlyKey(provider);
@@ -30,6 +31,7 @@ export async function runReview(req: Request, draft: string, selfCheck: SelfChec
   }
   // Only paid calls count. Hustly's key also has a server-wide hourly cap; an organizer's own key does not spend it.
   if (rateLimited(req, 10, 60_000, own ? Infinity : undefined)) return fail("Too many reviews. Wait a minute and try again.", 429);
+  if (own && scopeLimited(scope, Number(process.env.OWN_KEY_HOURLY_CAP ?? 100))) return fail("This round has reached its hourly review limit. Try again later.", 429);
   try {
     return NextResponse.json(await review(selfCheck, draft, key));
   } catch (e) {

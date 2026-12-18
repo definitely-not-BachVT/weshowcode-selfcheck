@@ -8,9 +8,10 @@ export async function POST(req: Request) {
   if (!draft) return fail("Paste your draft first.", 400);
   if (draft.length > MAX_CHARS) return fail("Draft is too long (20,000 characters max).", 413);
 
-  const round = getCompetition(String(body?.competitionId))?.rounds.find((r) => r.id === String(body?.roundId));
+  const competitionId = String(body?.competitionId);
+  const round = getCompetition(competitionId)?.rounds.find((r) => r.id === String(body?.roundId));
   if (!round) return fail("Round not found.", 404);
   if (!round.selfCheck?.enabled) return fail("AI Self-Check is not enabled for this round.", 403);
 
-  return runReview(req, draft, round.selfCheck);
+  return runReview(req, draft, round.selfCheck, `${competitionId}/${round.id}`);
 }

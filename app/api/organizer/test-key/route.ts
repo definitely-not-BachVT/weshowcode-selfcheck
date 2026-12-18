@@ -4,7 +4,7 @@ import { organizerError } from "@/lib/organizerAuth";
 import { providerFailure, fail } from "@/lib/runReview";
 import { review } from "@/lib/providers";
 import { PROVIDERS } from "@/lib/providers/catalog";
-import { rateLimited } from "@/lib/rateLimit";
+import { rateLimited, scopeLimited } from "@/lib/rateLimit";
 import { getSelfCheck } from "@/lib/store";
 
 // Organizer-only: checks that a key works by running one tiny review with it. Costs a fraction of a cent.
@@ -27,6 +27,7 @@ export async function POST(req: Request) {
   const sc: SelfCheck = probe;
 
   if (rateLimited(req, 10, 60_000, Infinity)) return fail("Too many tests. Wait a minute and try again.", 429);
+  if (scopeLimited(`test-key/${String(body?.competitionId)}/${String(body?.roundId)}`, 20)) return fail("Too many key tests for this round this hour. Try again later.", 429);
   try {
     await review(sc, "Hello.", sc.aiProvider.apiKey!);
     return NextResponse.json({ ok: true });

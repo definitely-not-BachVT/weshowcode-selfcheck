@@ -20,5 +20,6 @@ export async function POST(req: Request) {
   if (typeof selfCheck === "string") return fail(selfCheck, 400);
   if (!selfCheck.enabled) return fail("Turn Self-Check on to test the rubric.", 400);
 
-  return runReview(req, draft, selfCheck, true);
+  // Organizer tests have their own scope so they cannot eat the participants' hourly allowance, and the other way round.
+  return runReview(req, draft, selfCheck, `test/${String(body?.competitionId)}/${String(body?.roundId)}`, true);
 }
