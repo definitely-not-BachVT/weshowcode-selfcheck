@@ -6,6 +6,7 @@ import { useLocal, setLocal } from "@/lib/useLocal";
 import { useNow } from "@/lib/useNow";
 import { countdown, sortTasks, STATUS_LABEL } from "@/lib/workspaceView";
 import { STATUSES, type Links, type Status, type Task, type Workspace, type WorkspaceBody } from "@/lib/workspace";
+import AiPlanPanel from "./AiPlanPanel";
 import SubmissionHub from "./SubmissionHub";
 import TaskCard from "./TaskCard";
 import TaskDialog from "./TaskDialog";
@@ -18,7 +19,7 @@ type SaveState = "saved" | "saving" | "error";
 const body = (w: Workspace): WorkspaceBody => ({ teamName: w.teamName, members: w.members, tasks: w.tasks, links: w.links });
 const blank = (): Task => ({ id: crypto.randomUUID(), title: "", status: "todo", priority: "medium", criterionIds: [], subtasks: [] });
 
-export default function Board({ initial, roundName, roundId, competitionId, milestones, criteria }: { initial: Workspace; roundName: string; roundId: string; competitionId: string; milestones: Milestone[]; criteria: Criterion[] }) {
+export default function Board({ initial, roundName, roundId, competitionId, milestones, criteria, aiPlan }: { initial: Workspace; roundName: string; roundId: string; competitionId: string; milestones: Milestone[]; criteria: Criterion[]; aiPlan: boolean }) {
   const [ws, setWs] = useState(initial);
   const [editing, setEditing] = useState<{ task: Task; isNew: boolean } | null>(null);
   const [onlyHigh, setOnlyHigh] = useState(false);
@@ -132,6 +133,8 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
           );
         })}
       </div>
+
+      {aiPlan && <AiPlanPanel id={ws.id} deadline={deadline} now={now} criteria={criteria} onAdd={(added) => change([...ws.tasks, ...added])} />}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-3">
         <TeamLoad ws={ws} tasks={ws.tasks} now={now} />

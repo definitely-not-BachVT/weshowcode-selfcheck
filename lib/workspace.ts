@@ -65,17 +65,16 @@ export function templateFor(c: Competition): TemplateTask[] {
 
 const DAY = 86_400_000;
 // A due date that already passed (a team that starts late) becomes the round's end, so it is not born overdue by a made-up date.
+export function taskFromTemplate(t: TemplateTask, end: Date | null, known: Set<string>, now: number): Task {
+  let due: Date | undefined = end ? new Date(end.getTime() - t.dueDaysBefore * DAY) : undefined;
+  if (due && end && due.getTime() < now) due = end;
+  return { id: crypto.randomUUID(), title: t.title, status: "todo", priority: t.priority, due: due?.toISOString(), criterionIds: t.criterionIds.filter((id) => known.has(id)), subtasks: [] };
+}
+
 export function tasksFromTemplate(tpl: TemplateTask[], round: Round, now = Date.now()): Task[] {
   const end = roundEnd(round);
   const known = new Set(round.selfCheck?.enabled ? round.selfCheck.criteria.map((c) => c.id) : []);
-  return tpl.map((t) => {
-    let due: Date | undefined = end ? new Date(end.getTime() - t.dueDaysBefore * DAY) : undefined;
-    if (due && end && due.getTime() < now) due = end;
-    return {
-      id: crypto.randomUUID(), title: t.title, status: "todo", priority: t.priority,
-      due: due?.toISOString(), criterionIds: t.criterionIds.filter((id) => known.has(id)), subtasks: [],
-    };
-  });
+  return tpl.map((t) => taskFromTemplate(t, end, known, now));
 }
 
 export function newWorkspace(c: Competition, round: Round, teamName: string, memberNames: string[]): Workspace {
