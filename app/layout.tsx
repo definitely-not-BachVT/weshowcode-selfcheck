@@ -27,11 +27,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${inter.variable} ${jakarta.variable}`}>
       <body className="min-h-screen antialiased">
         <header className="border-b border-slate-200 bg-white">
-          <nav className="mx-auto flex h-[76px] max-w-[1200px] items-center justify-between px-6">
-            <Link href="/competitions" className="font-display text-lg font-bold">
+          <nav className="mx-auto flex min-h-[76px] max-w-[1200px] flex-wrap items-center justify-between gap-x-6 gap-y-1 px-6 py-3">
+            <Link href="/competitions" className="whitespace-nowrap font-display text-lg font-bold">
               Hustlyspace Reviewer
             </Link>
-            <ul className="flex gap-8 text-[15px] font-medium text-slate-600">
+            <ul className="flex flex-wrap gap-x-6 gap-y-1 text-[15px] font-medium text-slate-600">
               {NAV.map((n) => (
                 <li key={n.href}>
                   <Link href={n.href} className="hover:text-navy-900">

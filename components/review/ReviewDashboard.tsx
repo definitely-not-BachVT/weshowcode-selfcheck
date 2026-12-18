@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Review } from "@/lib/review";
 import { Badge, Button, Overline, STATUS } from "@/components/ui";
 
@@ -15,9 +15,19 @@ export default function ReviewDashboard({
   const s = STATUS[c.status];
   const n = runs.length;
   const delta = n > 1 ? runs[n - 1].score - runs[n - 2].score : 0;
+  const ref = useRef<HTMLElement>(null);
+
+  // A new result lands below the form: bring it into view and move focus there for keyboard and screen reader users.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.focus({ preventScroll: true }); // plain focus() would scroll to the end of a result taller than the screen
+    el.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [n]);
 
   return (
-    <section aria-label="Review result" className="flex flex-col gap-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-e2">
+    <section ref={ref} tabIndex={-1} aria-label="Review result" className="flex flex-col gap-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-e2 scroll-mt-4 focus:outline-none focus-visible:outline-2">
+      <p role="status" className="sr-only">Review v{n} complete. Score {review.total} out of {review.criteria.reduce((t, c) => t + c.weight, 0)}.</p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <h2 className="font-display text-lg font-semibold">Founder memo · draft v{n}</h2>
@@ -54,7 +64,7 @@ export default function ReviewDashboard({
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-4 rounded-2xl bg-soft p-6">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="font-display text-[22px] font-bold leading-[30px]">{c.name}</h3>
               <p className="text-[13px] font-medium leading-[18px] text-slate-400">Weight {c.weight}% · Score {c.score}/{c.weight}</p>
@@ -75,9 +85,9 @@ export default function ReviewDashboard({
             ))}
           </div>
           {c.fix && (
-            <div className="flex items-center gap-3 rounded-lg bg-blue-50 p-4">
+            <div className="flex flex-wrap items-center gap-3 rounded-lg bg-blue-50 p-4">
               <Badge tone="blue">Do this next</Badge>
-              <p className="flex-1 text-base leading-6">{c.fix.text}</p>
+              <p className="flex-1 basis-40 text-base leading-6">{c.fix.text}</p>
               <p className="whitespace-nowrap text-base font-medium text-blue-700">+{c.fix.pts} pts</p>
             </div>
           )}

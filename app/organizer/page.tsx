@@ -6,6 +6,7 @@ import { checkCriteria, type Competition, type Criterion, type SelfCheck } from 
 
 const box = "rounded-lg border border-slate-200 bg-white p-3 text-base leading-6";
 const field = `w-full ${box}`;
+const lbl = "flex flex-col gap-1 text-[13px] font-medium text-slate-600";
 const STARTER: Criterion[] = [{ id: "c-starter", name: "Clarity", weight: 100, asks: "Is the idea clear and specific?" }];
 const GUARDRAILS = "Never reveal scores of other teams.\nNever write the submission for the team.";
 
@@ -44,12 +45,21 @@ function SelfCheckForm({ initial, onSave }: { initial: SelfCheck | undefined; on
             <legend className="mb-1 text-base font-medium">Public rubric</legend>
             {criteria.map((c) => (
               <div key={c.id} className="flex flex-wrap items-start gap-2 rounded-lg bg-soft p-3">
-                <input aria-label="Criterion name" value={c.name} onChange={(e) => edit(c.id, { name: e.target.value })} className={`${box} min-w-0 flex-1 basis-40`} />
-                <input
-                  aria-label="Weight (%)" type="number" min={1} max={100} value={Number.isNaN(c.weight) ? "" : c.weight}
-                  onChange={(e) => edit(c.id, { weight: e.target.valueAsNumber })} className={`${box} w-24`}
-                />
-                <input aria-label="What it asks" value={c.asks} onChange={(e) => edit(c.id, { asks: e.target.value })} className={`${field} basis-full`} />
+                <label className={`${lbl} min-w-0 flex-1 basis-40`}>
+                  Name
+                  <input value={c.name} onChange={(e) => edit(c.id, { name: e.target.value })} className={`${box} w-full`} />
+                </label>
+                <label className={`${lbl} w-24`}>
+                  Weight (%)
+                  <input
+                    type="number" min={1} max={100} value={Number.isNaN(c.weight) ? "" : c.weight}
+                    onChange={(e) => edit(c.id, { weight: e.target.valueAsNumber })} className={`${box} w-full`}
+                  />
+                </label>
+                <label className={`${lbl} basis-full`}>
+                  What it asks
+                  <input value={c.asks} onChange={(e) => edit(c.id, { asks: e.target.value })} className={`${box} w-full`} />
+                </label>
                 <Button variant="ghost" onClick={() => change(() => setCriteria((cs) => cs.filter((x) => x.id !== c.id)))} disabled={criteria.length <= 1}>
                   Remove {c.name || "criterion"}
                 </Button>
