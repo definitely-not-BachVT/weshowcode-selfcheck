@@ -1,4 +1,5 @@
 import type { Status } from "@/components/ui";
+import type { Criterion } from "./contests";
 
 export type Finding = { kind: "found" | "missing"; text: string };
 export type CriterionResult = {
@@ -11,7 +12,7 @@ export type CriterionResult = {
   findings: Finding[];
   fix?: { text: string; pts: number };
 };
-export type Review = { total: number; criteria: CriterionResult[] };
+export type Review = { total: number; criteria: CriterionResult[]; source: "gemini" | "simulated" };
 
 type Check = { re: RegExp; found: string; missing: string; fix: string };
 type Rule = { id: string; name: string; weight: number; asks: string; checks: Check[] };
@@ -74,10 +75,14 @@ export const RULES: Rule[] = [
 
 const clip = (s: string) => (s.length > 90 ? `${s.slice(0, 87)}…` : s);
 
-// Simulated AI review: keyword checks stand in for the Gemini call.
-export function reviewDraft(draft: string): Review {
+// The keyword checks only exist for the sample rubric's criteria.
+export const canSimulate = (criteria: Criterion[]) => criteria.every((c) => RULES.some((r) => r.id === c.id));
+
+// Simulated review: keyword checks stand in for the AI call. Names, weights and questions come from the contest config.
+export function reviewDraft(draft: string, custom?: Criterion[]): Review {
   const sentences = draft.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
-  const criteria = RULES.map((r): CriterionResult => {
+  const rules = custom ? custom.map((c) => ({ ...RULES.find((r) => r.id === c.id)!, ...c })) : RULES;
+  const criteria = rules.map((r): CriterionResult => {
     const findings: Finding[] = [];
     let hits = 0;
     let fix: CriterionResult["fix"];
@@ -95,5 +100,5 @@ export function reviewDraft(draft: string): Review {
     const status: Status = ratio >= 0.8 ? "strong" : ratio >= 0.5 ? "gap" : "weak";
     return { id: r.id, name: r.name, weight: r.weight, score: Math.round(r.weight * ratio), status, asks: r.asks, findings, fix };
   });
-  return { total: criteria.reduce((n, c) => n + c.score, 0), criteria };
+  return { total: criteria.reduce((n, c) => n + c.score, 0), criteria, source: "simulated" };
 }

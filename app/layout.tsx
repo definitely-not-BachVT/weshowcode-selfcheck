@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 };
 
 const NAV = [
-  { href: "/submit", label: "Self-check" },
+  { href: "/competitions", label: "Competitions" },
   { href: "/organizer", label: "Organizer" },
   { href: "/dashboard", label: "Dashboard" },
   { href: "/workspace", label: "Workspace" },
@@ -28,7 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen antialiased">
         <header className="border-b border-slate-200 bg-white">
           <nav className="mx-auto flex h-[76px] max-w-[1200px] items-center justify-between px-6">
-            <Link href="/submit" className="font-display text-lg font-bold">
+            <Link href="/competitions" className="font-display text-lg font-bold">
               Hustlyspace Reviewer
             </Link>
             <ul className="flex gap-8 text-[15px] font-medium text-slate-600">

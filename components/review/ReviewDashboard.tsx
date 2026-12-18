@@ -21,7 +21,7 @@ export default function ReviewDashboard({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <h2 className="font-display text-lg font-semibold">Founder memo · draft v{n}</h2>
-          <Badge>Sample data</Badge>
+          <Badge>{review.source === "simulated" ? "Simulated review" : "AI review"}</Badge>
         </div>
         <div className="flex items-center gap-3">
           {delta > 0 && <Badge tone="success">+{delta} since v{n - 1}</Badge>}
