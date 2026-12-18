@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+/* Design tokens taken from the Figma file (CoWork_hustlyspace · design system) */
+@theme inline {
+  --color-navy-900: #0b1b3b;
+  --color-navy-700: #14305f;
+  --color-blue-50: #eef3ff;
+  --color-blue-600: #2b64f6;
+  --color-blue-700: #1f4fd1;
+  --color-slate-200: #dde3ee;
+  --color-slate-400: #66728e;
+  --color-slate-600: #4a5878;
+  --color-soft: #f6f8fc;
+  --color-ok: #12a150;
+  --color-ok-bg: #e4f6ec;
+  --color-ok-text: #0b7a3b;
+  --color-warn: #e8a100;
+  --color-warn-bg: #fff4d6;
+  --color-warn-text: #8a5a00;
+  --color-bad: #e5484d;
+  --color-bad-bg: #fdecec;
+  --color-bad-text: #b42318;
+  --shadow-e1: 0 1px 2px #0b1b3b0f, 0 4px 12px #0b1b3b0f;
+  --shadow-e2: 0 2px 6px #0b1b3b0f, 0 24px 64px #0b1b3b24;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-jakarta), system-ui, sans-serif;
+}
+
+body {
+  background: var(--color-soft);
+  color: var(--color-navy-900);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-blue-600);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
