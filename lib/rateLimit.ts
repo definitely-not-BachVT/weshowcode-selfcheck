@@ -7,13 +7,18 @@ const all: number[] = [];
 // x-forwarded-for is trusted only when TRUSTED_PROXY=1 (a proxy that overwrites it, such as Vercel);
 // otherwise everyone shares one bucket, which is strict but cannot be spoofed.
 // The hourly cap bounds total spend on the AI key even if per-IP limits are dodged.
+// The caller's IP, or "shared" when it cannot be trusted (see above).
+export function clientIp(req: Request): string {
+  const forwarded = process.env.TRUSTED_PROXY === "1" ? req.headers.get("x-forwarded-for")?.split(",")[0].trim() : "";
+  return forwarded || "shared";
+}
+
 // Call it right before a paid AI call: only allowed calls are counted.
 export function rateLimited(req: Request, max = 10, windowMs = 60_000, hourlyCap = Number(process.env.REVIEW_HOURLY_CAP ?? 300)): boolean {
   const now = Date.now();
   while (all.length && now - all[0] >= HOUR) all.shift();
 
-  const forwarded = process.env.TRUSTED_PROXY === "1" ? req.headers.get("x-forwarded-for")?.split(",")[0].trim() : "";
-  const ip = forwarded || "shared";
+  const ip = clientIp(req);
   const recent = (hits.get(ip) ?? []).filter((t) => now - t < windowMs);
   if (recent.length >= max) {
     hits.set(ip, recent);
@@ -27,18 +32,24 @@ export function rateLimited(req: Request, max = 10, windowMs = 60_000, hourlyCap
   return false;
 }
 
-// Per-scope hourly cap, for spend that falls on someone other than Hustly (an organizer's own API key).
-// scope is e.g. "competition/round". Counts only allowed calls. Same per-process memory limit as above.
-const scopes = new Map<string, number[]>();
-export function scopeLimited(scope: string, cap: number): boolean {
-  const now = Date.now();
-  const recent = (scopes.get(scope) ?? []).filter((t) => now - t < HOUR);
-  if (recent.length >= cap) {
-    scopes.set(scope, recent);
-    return true;
-  }
-  scopes.delete(scope); // re-insert below so the Map order stays oldest-first
-  if (scopes.size >= MAX_IPS) scopes.delete(scopes.keys().next().value!);
-  scopes.set(scope, [...recent, now]);
-  return false;
+// Hourly cap per key. Each limiter has its own map, so churn in one (many IPs) can never evict another (a spend cap).
+// Counts only allowed calls. Same per-process memory limit as above.
+function hourlyLimiter() {
+  const keys = new Map<string, number[]>();
+  return (key: string, cap: number): boolean => {
+    const now = Date.now();
+    const recent = (keys.get(key) ?? []).filter((t) => now - t < HOUR);
+    if (recent.length >= cap) {
+      keys.set(key, recent);
+      return true;
+    }
+    keys.delete(key); // re-insert below so the Map order stays oldest-first
+    if (keys.size >= MAX_IPS) keys.delete(keys.keys().next().value!);
+    keys.set(key, [...recent, now]);
+    return false;
+  };
 }
+// For spend that falls on someone other than Hustly (an organizer's own API key): key is "competition/round".
+export const scopeLimited = hourlyLimiter();
+// New boards per IP. Evicting an old IP here only forgets its count.
+export const ipLimited = hourlyLimiter();

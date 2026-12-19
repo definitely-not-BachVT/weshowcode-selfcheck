@@ -1,14 +1,19 @@
-import { Badge, Overline } from "@/components/ui";
+import CreateBoard, { type RoundOption } from "@/components/workspace/CreateBoard";
+import { Overline } from "@/components/ui";
+import { connection } from "next/server";
+import { listCompetitions } from "@/lib/store";
 
-// Placeholder: the Kanban board demo is being prepared separately.
-export default function WorkspacePage() {
+export default async function WorkspacePage() {
+  await connection();
+  const rounds: RoundOption[] = listCompetitions().flatMap((c) => c.rounds.map((r) => ({ competitionId: c.id, competitionName: c.name, roundId: r.id, roundName: r.name })));
   return (
-    <div className="flex max-w-[720px] flex-col gap-3">
-      <div className="flex items-center gap-3"><Overline>Workspace</Overline><Badge>Coming soon</Badge></div>
-      <h1 className="font-display text-[32px] font-bold leading-10 tracking-[-0.03em]">One board per team, per contest</h1>
-      <p className="text-base leading-6 text-text">
-        Tasks by round, a submission checklist from the rules, and a contribution log. The board demo will live here.
-      </p>
+    <div className="flex flex-col gap-6">
+      <div className="flex max-w-[720px] flex-col gap-3">
+        <Overline>Workspace</Overline>
+        <h1 className="font-display text-[32px] font-bold leading-10 tracking-[-0.03em]">One board per team, per round</h1>
+        <p className="text-base leading-6 text-text">Start from a ready-made task list, tag each task with the rubric criterion it serves, and keep the deadline in view.</p>
+      </div>
+      <CreateBoard rounds={rounds} />
     </div>
   );
 }

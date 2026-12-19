@@ -1,0 +1,165 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { Button, Toggle } from "@/components/ui";
+import { useLocal, setLocal } from "@/lib/useLocal";
+import { useNow } from "@/lib/useNow";
+import { countdown, sortTasks, STATUS_LABEL } from "@/lib/workspaceView";
+import { STATUSES, type Links, type Status, type Task, type Workspace, type WorkspaceBody } from "@/lib/workspace";
+import AiPlanPanel from "./AiPlanPanel";
+import SubmissionHub from "./SubmissionHub";
+import TaskCard from "./TaskCard";
+import TaskDialog from "./TaskDialog";
+import TeamLoad from "./TeamLoad";
+
+type Criterion = { id: string; name: string };
+// end is an ISO time, or null when the organizer's date could not be read.
+export type Milestone = { id: string; name: string; end: string | null };
+type SaveState = "saved" | "saving" | "error";
+const body = (w: Workspace): WorkspaceBody => ({ teamName: w.teamName, members: w.members, tasks: w.tasks, links: w.links });
+const blank = (): Task => ({ id: crypto.randomUUID(), title: "", status: "todo", priority: "medium", criterionIds: [], subtasks: [] });
+
+export default function Board({ initial, roundName, roundId, competitionId, milestones, criteria, aiPlan }: { initial: Workspace; roundName: string; roundId: string; competitionId: string; milestones: Milestone[]; criteria: Criterion[]; aiPlan: boolean }) {
+  const [ws, setWs] = useState(initial);
+  const [editing, setEditing] = useState<{ task: Task; isNew: boolean } | null>(null);
+  const [onlyHigh, setOnlyHigh] = useState(false);
+  const [onlyMine, setOnlyMine] = useState(false);
+  const [save, setSave] = useState<SaveState>("saved");
+  const [notice, setNotice] = useState("");
+  const now = useNow();
+
+  // "Who am I" stays on this device, so My Tasks works without accounts.
+  const meKey = `workspace-me/${ws.id}`;
+  const stored = useLocal(meKey);
+  const me = ws.members.some((m) => m.id === stored) ? stored! : "";
+
+  // Saves go one at a time: each PUT carries the version the last one returned, and the newest edit always wins locally.
+  const latest = useRef(ws);
+  const busy = useRef(false);
+  async function flush() {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      let sent: Workspace;
+      do {
+        sent = latest.current;
+        const res = await fetch(`/api/workspaces/${ws.id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body(sent), version: sent.version }) });
+        if (res.status === 409) {
+          const data = await res.json();
+          latest.current = data.workspace;
+          setWs(data.workspace);
+          setNotice("A teammate changed the board at the same time, so your last change was not saved. The latest board is shown.");
+          setSave("saved");
+          return;
+        }
+        if (!res.ok) { setSave("error"); setNotice((await res.json().catch(() => null))?.error ?? "Could not save."); return; }
+        const saved: Workspace = await res.json();
+        // Only the version moves forward; edits made while this save was in flight stay as they are.
+        latest.current = { ...latest.current, version: saved.version };
+        setWs((w) => ({ ...w, version: saved.version }));
+      } while (latest.current.tasks !== sent.tasks || latest.current.links !== sent.links);
+      setSave("saved"); setNotice("");
+    } catch { setSave("error"); setNotice("Could not reach the server. Your last change is not saved."); }
+    finally { busy.current = false; }
+  }
+  function commit(patch: { tasks?: Task[]; links?: Links }) {
+    latest.current = { ...latest.current, ...patch };
+    setWs(latest.current);
+    setSave("saving"); setNotice("");
+    void flush();
+  }
+  const change = (tasks: Task[]) => commit({ tasks });
+  const upsert = (t: Task) => change(ws.tasks.some((x) => x.id === t.id) ? ws.tasks.map((x) => (x.id === t.id ? t : x)) : [...ws.tasks, t]);
+  const move = (t: Task, status: Status) => change(ws.tasks.map((x) => (x.id === t.id ? { ...x, status } : x)));
+
+  const nameOf = (id?: string) => ws.members.find((m) => m.id === id)?.name;
+  const roundEnd = milestones.find((m) => m.id === roundId)?.end;
+  const deadline = roundEnd ? Date.parse(roundEnd) : null;
+  const left = deadline && now ? countdown(deadline - now) : null;
+  const critName = (id: string) => criteria.find((c) => c.id === id)?.name ?? id;
+  const visible = (t: Task) => (!onlyHigh || t.priority === "urgent" || t.priority === "high") && (!onlyMine || (!!me && t.assigneeId === me));
+  const filtered = onlyHigh || onlyMine;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-[13px] font-medium text-muted">{roundName}</p>
+          <h1 className="font-display text-[32px] font-bold leading-10 tracking-[-0.03em]">{ws.teamName}</h1>
+        </div>
+        {deadline && (
+          <p className="text-[15px] font-semibold">
+            {left ? <>{left} <span className="font-medium text-muted">until this round closes</span></> : <span className="text-bad-text">This round has closed</span>}
+          </p>
+        )}
+        <p role="status" className={`text-[13px] font-medium ${save === "error" ? "text-bad-text" : "text-muted"}`}>
+          {save === "saving" ? "Saving…" : save === "error" ? "Not saved" : "All changes saved"}
+        </p>
+      </div>
+
+      {notice && <p role="alert" className="rounded-xl border border-border bg-warn-bg px-4 py-3 text-[15px] font-medium text-warn-text">{notice}</p>}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Toggle pressed={onlyHigh} onClick={() => setOnlyHigh(!onlyHigh)}>Only High/Urgent</Toggle>
+        <Toggle pressed={onlyMine} onClick={() => setOnlyMine(!onlyMine)}>My Tasks</Toggle>
+        <label className="ml-auto flex items-center gap-2 text-[13px] font-medium text-text">
+          I am
+          <select value={me} onChange={(e) => setLocal(meKey, e.target.value)} className="min-h-11 rounded-full border border-border-strong bg-field px-4 text-[15px] text-foreground">
+            <option value="">Choose your name</option>
+            {ws.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+        </label>
+      </div>
+      {onlyMine && !me && <p className="text-[13px] font-medium text-text">Choose your name above to see your tasks.</p>}
+
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 xl:grid-cols-4">
+        {STATUSES.map((s) => {
+          const all = ws.tasks.filter((t) => t.status === s);
+          const shown = sortTasks(all.filter(visible));
+          return (
+            <section key={s} aria-labelledby={`col-${s}`} className="flex flex-col gap-3 rounded-2xl border border-border bg-inset p-3">
+              <div className="flex items-center justify-between px-1">
+                <h2 id={`col-${s}`} className="text-[15px] font-semibold">{STATUS_LABEL[s]}</h2>
+                <span className="text-[13px] font-medium text-muted">{filtered ? `${shown.length} of ${all.length}` : all.length}</span>
+              </div>
+              <ul className="flex flex-col gap-2">
+                {shown.map((t) => (
+                  <TaskCard key={t.id} task={t} now={now} assignee={nameOf(t.assigneeId)} criteria={t.criterionIds.map(critName)} onOpen={() => setEditing({ task: t, isNew: false })} onMove={(to) => move(t, to)} />
+                ))}
+              </ul>
+              {shown.length === 0 && <p className="px-1 text-[13px] font-medium text-muted">{all.length ? "No tasks match the filters." : "Nothing here yet."}</p>}
+              {s === "todo" && <Button variant="dashed" onClick={() => setEditing({ task: blank(), isNew: true })}>+ Add task</Button>}
+            </section>
+          );
+        })}
+      </div>
+
+      {aiPlan && <AiPlanPanel id={ws.id} deadline={deadline} now={now} criteria={criteria} onAdd={(added) => change([...ws.tasks, ...added])} />}
+
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-3">
+        <TeamLoad ws={ws} tasks={ws.tasks} now={now} />
+        <SubmissionHub links={ws.links} onSave={(links) => commit({ links })} selfCheckHref={criteria.length ? `/competitions/${competitionId}` : undefined} />
+        <section aria-labelledby="ms-h" className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4">
+          <h2 id="ms-h" className="text-[15px] font-semibold">Milestones</h2>
+          <ol className="flex flex-col gap-2">
+            {milestones.map((m) => (
+              <li key={m.id} className="flex items-center justify-between gap-2 text-[15px] font-medium">
+                <span className={m.id === roundId ? "text-foreground" : "text-text"}>{m.name}</span>
+                <span className="text-[13px] text-muted">{m.end && now ? (Date.parse(m.end) < now ? "Closed" : new Date(m.end).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Ho_Chi_Minh" })) : ""}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+
+      {editing && (
+        <TaskDialog
+          key={editing.task.id} task={editing.task} isNew={editing.isNew} members={ws.members} criteria={criteria}
+          onSave={(t) => { upsert(t); setEditing(null); }}
+          onDelete={() => { change(ws.tasks.filter((x) => x.id !== editing.task.id)); setEditing(null); }}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </div>
+  );
+}

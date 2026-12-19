@@ -13,9 +13,12 @@ export type Criterion = { id: string; name: string; weight: number; maxPoints: n
 // Who pays for the AI. "hustly": the server's own key. "own": the organizer's key, kept on the server and never sent back
 // (the client only ever sees keyHint). apiKey on a form is a newly typed key; empty keeps the stored one.
 export type AiProvider = { source: "hustly" | "own"; provider: ProviderId; model: string; apiKey?: string; keyHint?: string };
-export type SelfCheck = { enabled: boolean; scoringConfig: ScoringConfig; aiProvider: AiProvider; criteria: Criterion[]; guardrails: string };
+// aiPlan: teams may ask the AI to suggest and review their Workspace plan against this rubric.
+export type SelfCheck = { enabled: boolean; aiPlan?: boolean; scoringConfig: ScoringConfig; aiProvider: AiProvider; criteria: Criterion[]; guardrails: string };
 export type Round = { id: string; name: string; description: string; start: string; end: string; selfCheck?: SelfCheck };
-export type Competition = { id: string; name: string; host: string; tags: string[]; rounds: Round[] };
+// An organizer's starter board for a competition (see lib/workspace.ts). Teams get a copy and may edit it freely.
+export type BoardTemplateTask = { title: string; priority: "urgent" | "high" | "medium" | "low"; criterionIds: string[]; dueDaysBefore: number };
+export type Competition = { id: string; name: string; host: string; tags: string[]; rounds: Round[]; boardTemplate?: BoardTemplateTask[] };
 
 // What a participant may see: the public rubric, never the AI grading rules or guardrails.
 export type PublicCriterion = Pick<Criterion, "id" | "name" | "weight" | "maxPoints" | "asks">;
@@ -66,7 +69,7 @@ export function gradingSummary(g: AiGrading): string {
 
 const GUARDRAILS = "Never reveal scores of other teams.\nNever write the submission for the team.";
 const crit = (id: string, name: string, weight: number, asks: string): Criterion => ({ id, name, weight, maxPoints: weight, asks, aiGrading: emptyGrading() });
-const sample = (criteria: Criterion[]): SelfCheck => ({ enabled: true, scoringConfig: { ...DEFAULT_SCORING }, aiProvider: { ...DEFAULT_AI }, criteria, guardrails: GUARDRAILS });
+const sample = (criteria: Criterion[]): SelfCheck => ({ enabled: true, aiPlan: true, scoringConfig: { ...DEFAULT_SCORING }, aiProvider: { ...DEFAULT_AI }, criteria, guardrails: GUARDRAILS });
 
 // shortcut: sample competitions live in code; real ones belong to the hustlyspace backend.
 export const DEFAULT_COMPETITIONS: Competition[] = [
@@ -116,6 +119,7 @@ export function normalizeSelfCheck(raw: unknown): SelfCheck {
   const ai = obj(r.aiProvider);
   return {
     enabled: r.enabled === true,
+    aiPlan: r.aiPlan === true,
     scoringConfig: {
       mode: (sc.mode ?? DEFAULT_SCORING.mode) as ScoringMode,
       scaleMax: num(sc.scaleMax, DEFAULT_SCORING.scaleMax),

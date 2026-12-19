@@ -4,7 +4,7 @@ import type { Call } from "./types";
 // DeepSeek speaks the same API, so both share this file. DeepSeek only supports plain JSON mode,
 // so for it the schema is written into the prompt; toReview checks the answer either way.
 function chat(label: string, url: string, strictSchema: boolean): Call {
-  return async ({ system, user, apiKey, model }) => {
+  return async ({ system, user, apiKey, model, schema = JSON_SCHEMA }) => {
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
@@ -12,10 +12,10 @@ function chat(label: string, url: string, strictSchema: boolean): Call {
       body: JSON.stringify({
         model,
         messages: [
-          { role: "system", content: strictSchema ? system : `${system}\nAnswer with one JSON object that follows this JSON Schema:\n${JSON.stringify(JSON_SCHEMA)}` },
+          { role: "system", content: strictSchema ? system : `${system}\nAnswer with one JSON object that follows this JSON Schema:\n${JSON.stringify(schema)}` },
           { role: "user", content: user },
         ],
-        response_format: strictSchema ? { type: "json_schema", json_schema: { name: "review", strict: true, schema: JSON_SCHEMA } } : { type: "json_object" },
+        response_format: strictSchema ? { type: "json_schema", json_schema: { name: "review", strict: true, schema } } : { type: "json_object" },
       }),
     });
     if (!res.ok) throw new Error(`${label} HTTP ${res.status}`, { cause: res.status });

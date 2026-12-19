@@ -1,4 +1,4 @@
-import { DEFAULT_COMPETITIONS, normalizeSelfCheck, type Competition, type SelfCheck } from "./contests";
+import { DEFAULT_COMPETITIONS, normalizeSelfCheck, type BoardTemplateTask, type Competition, type SelfCheck } from "./contests";
 
 // shortcut: in memory on this server process, so edits are lost on restart. Swap for the hustlyspace database.
 const g = globalThis as unknown as { __competitions?: Competition[] };
@@ -14,6 +14,13 @@ export function setSelfCheck(competitionId: string, roundId: string, selfCheck: 
   const round = getCompetition(competitionId)?.rounds.find((r) => r.id === roundId);
   if (!round) return false;
   round.selfCheck = selfCheck;
+  return true;
+}
+
+export function setBoardTemplate(competitionId: string, tasks: BoardTemplateTask[]): boolean {
+  const c = getCompetition(competitionId);
+  if (!c) return false;
+  if (tasks.length) c.boardTemplate = tasks; else delete c.boardTemplate;
   return true;
 }
 

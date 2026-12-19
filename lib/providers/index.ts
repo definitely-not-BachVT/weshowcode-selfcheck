@@ -18,8 +18,12 @@ const defaultModel = (p: ProviderId) => (p === "gemini" ? process.env.GEMINI_MOD
 // The HTTP status of a failed provider call, if there was one (never the key or the response body).
 export const failureStatus = (e: unknown) => (e instanceof Error && typeof e.cause === "number" ? e.cause : 0);
 
-export async function review(selfCheck: SelfCheck, draft: string, apiKey: string): Promise<Review> {
+// One call to the round's provider. The caller checks the answer: model output is never trusted.
+export function ask(selfCheck: SelfCheck, input: { system: string; user: string; schema?: object }, apiKey: string): Promise<unknown> {
   const { provider, model } = selfCheck.aiProvider;
-  const raw = await CALLS[provider]({ system: buildSystemPrompt(selfCheck), user: wrapDraft(draft), apiKey, model: model || defaultModel(provider) });
-  return toReview(raw, selfCheck);
+  return CALLS[provider]({ ...input, apiKey, model: model || defaultModel(provider) });
+}
+
+export async function review(selfCheck: SelfCheck, draft: string, apiKey: string): Promise<Review> {
+  return toReview(await ask(selfCheck, { system: buildSystemPrompt(selfCheck), user: wrapDraft(draft) }, apiKey), selfCheck);
 }

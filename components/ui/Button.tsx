@@ -17,6 +17,7 @@ export function Button({ variant = "primary", size = "M", className = "", ...res
   const pad = size === "L" ? "px-8 py-4" : "px-6 py-3";
   return (
     <button
+      type="button" // inside a <form> a bare button would submit it; submit buttons say so
       {...rest}
       className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-full text-[15px] font-semibold leading-5 transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none ${pad} ${BTN[variant]} ${className}`}
     />
