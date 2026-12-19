@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, inputBase } from "@/components/ui";
 import { lbl, Req, RemoveButton } from "@/components/organizer/controls";
 import { fromLocalInput, PRIORITY_LABEL, STATUS_LABEL, toLocalInput } from "@/lib/workspaceView";
-import { PRIORITIES, STATUSES, type Member, type Priority, type Status, type Task } from "@/lib/workspace";
+import { MAX_DESCRIPTION, PRIORITIES, STATUSES, type Member, type Priority, type Status, type Task } from "@/lib/workspace";
 
 const field = `w-full ${inputBase}`;
 
@@ -14,6 +14,7 @@ export default function TaskDialog({
 }: { task: Task; isNew: boolean; members: Member[]; criteria: { id: string; name: string }[]; onSave: (t: Task) => void; onDelete: () => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [title, setTitle] = useState(task.title);
+  const [description, setDescription] = useState(task.description ?? "");
   const [status, setStatus] = useState<Status>(task.status);
   const [priority, setPriority] = useState<Priority>(task.priority);
   const [due, setDue] = useState(toLocalInput(task.due));
@@ -28,7 +29,7 @@ export default function TaskDialog({
   function save() {
     const t = title.trim();
     if (!t) return setError("Give the task a title.");
-    onSave({ ...task, title: t, status, priority, due: fromLocalInput(due), assigneeId: assigneeId || undefined, criterionIds, subtasks: subtasks.filter((s) => s.text.trim()).map((s) => ({ ...s, text: s.text.trim() })) });
+    onSave({ ...task, title: t, description: description.trim() || undefined, status, priority, due: fromLocalInput(due), assigneeId: assigneeId || undefined, criterionIds, subtasks: subtasks.filter((s) => s.text.trim()).map((s) => ({ ...s, text: s.text.trim() })) });
   }
 
   return (
@@ -42,6 +43,11 @@ export default function TaskDialog({
           <span>Title<Req /></span>
           <input autoFocus value={title} maxLength={120} onChange={(e) => { setTitle(e.target.value); setError(""); }} aria-invalid={!!error} aria-describedby={error ? "task-title-error" : undefined} className={field} />
           {error && <span id="task-title-error" role="alert" className="text-bad-text">{error}</span>}
+        </label>
+        <label className={lbl}>
+          Description
+          <textarea value={description} maxLength={MAX_DESCRIPTION} rows={4} onChange={(e) => setDescription(e.target.value)} aria-describedby="task-desc-count" placeholder="What does done look like? Links, notes, constraints." className={`${field} resize-y`} />
+          <span id="task-desc-count" className="text-[13px] text-muted">{description.length}/{MAX_DESCRIPTION}</span>
         </label>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={lbl}>

@@ -6,7 +6,7 @@ export type Status = (typeof STATUSES)[number];
 export type Priority = (typeof PRIORITIES)[number];
 export type Subtask = { text: string; done: boolean };
 // due is an ISO date-time (UTC). criterionIds point at the round's rubric, so the board shows where effort goes.
-export type Task = { id: string; title: string; status: Status; priority: Priority; due?: string; criterionIds: string[]; assigneeId?: string; subtasks: Subtask[] };
+export type Task = { id: string; title: string; description?: string; status: Status; priority: Priority; due?: string; criterionIds: string[]; assigneeId?: string; subtasks: Subtask[] };
 export type Member = { id: string; name: string };
 export type Links = { github: string; figma: string; slides: string; video: string; memo: string };
 export const LINK_KEYS = ["github", "figma", "slides", "video", "memo"] as const;
@@ -109,6 +109,7 @@ export function parseBoardTemplate(v: unknown): TemplateTask[] | string {
 }
 
 const MAX_MEMBERS = 8, MAX_TASKS = 100, MAX_SUBTASKS = 10;
+export const MAX_DESCRIPTION = 2000;
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" ? (v as Obj) : {});
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -141,10 +142,12 @@ export function parseWorkspaceBody(v: unknown, round: Round): WorkspaceBody | st
     const t = obj(x);
     const title = str(t.title);
     const due = str(t.due);
+    const description = str(t.description);
     const assigneeId = str(t.assigneeId);
     const criterionIds = arr(t.criterionIds).map(str);
     const subtasks = arr(t.subtasks).map((s) => ({ text: str(obj(s).text), done: obj(s).done === true }));
     if (!title || title.length > 120) return "Every task needs a title of up to 120 characters.";
+    if (description.length > MAX_DESCRIPTION) return `A task description is at most ${MAX_DESCRIPTION} characters.`;
     if (!STATUSES.includes(t.status as Status)) return "Unknown task status.";
     if (!PRIORITIES.includes(t.priority as Priority)) return "Unknown task priority.";
     if (due && Number.isNaN(Date.parse(due))) return "A task has an invalid due date.";
@@ -153,7 +156,7 @@ export function parseWorkspaceBody(v: unknown, round: Round): WorkspaceBody | st
     if (subtasks.length > MAX_SUBTASKS || subtasks.some((s) => !s.text || s.text.length > 120)) return `Subtasks: up to ${MAX_SUBTASKS}, each 1 to 120 characters.`;
     const id = str(t.id);
     if (!id || id.length > 60) return "Every task needs an id.";
-    tasks.push({ id, title, status: t.status as Status, priority: t.priority as Priority, due: due ? new Date(due).toISOString() : undefined, criterionIds: [...new Set(criterionIds)], assigneeId: assigneeId || undefined, subtasks });
+    tasks.push({ id, title, description: description || undefined, status: t.status as Status, priority: t.priority as Priority, due: due ? new Date(due).toISOString() : undefined, criterionIds: [...new Set(criterionIds)], assigneeId: assigneeId || undefined, subtasks });
   }
   if (new Set(tasks.map((t) => t.id)).size !== tasks.length) return "Task ids must be unique.";
 

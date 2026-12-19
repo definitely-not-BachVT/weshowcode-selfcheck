@@ -24,6 +24,8 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
   const [editing, setEditing] = useState<{ task: Task; isNew: boolean } | null>(null);
   const [onlyHigh, setOnlyHigh] = useState(false);
   const [onlyMine, setOnlyMine] = useState(false);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overCol, setOverCol] = useState<Status | null>(null);
   const [save, setSave] = useState<SaveState>("saved");
   const [notice, setNotice] = useState("");
   const now = useNow();
@@ -71,6 +73,13 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
   const change = (tasks: Task[]) => commit({ tasks });
   const upsert = (t: Task) => change(ws.tasks.some((x) => x.id === t.id) ? ws.tasks.map((x) => (x.id === t.id ? t : x)) : [...ws.tasks, t]);
   const move = (t: Task, status: Status) => change(ws.tasks.map((x) => (x.id === t.id ? { ...x, status } : x)));
+  const setPriority = (t: Task, priority: Task["priority"]) => change(ws.tasks.map((x) => (x.id === t.id ? { ...x, priority } : x)));
+  // The card id travels in the drag; anything else dropped here (a file, text from another page) matches no task and is ignored.
+  function drop(s: Status, id: string) {
+    const t = ws.tasks.find((x) => x.id === id);
+    if (t && t.status !== s) move(t, s);
+    setOverCol(null); setDragId(null);
+  }
 
   const nameOf = (id?: string) => ws.members.find((m) => m.id === id)?.name;
   const roundEnd = milestones.find((m) => m.id === roundId)?.end;
@@ -110,6 +119,7 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
           </select>
         </label>
       </div>
+      <p className="hidden text-[13px] font-medium text-muted md:block">Drag a card to another column to change its status, or use the arrow buttons.</p>
       {onlyMine && !me && <p className="text-[13px] font-medium text-text">Choose your name above to see your tasks.</p>}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -117,14 +127,20 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
           const all = ws.tasks.filter((t) => t.status === s);
           const shown = sortTasks(all.filter(visible));
           return (
-            <section key={s} aria-labelledby={`col-${s}`} className="flex flex-col gap-3 rounded-2xl border border-border bg-inset p-3">
+            <section
+              key={s} aria-labelledby={`col-${s}`}
+              onDragOver={(e) => { if (dragId) { e.preventDefault(); setOverCol(s); } }}
+              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOverCol(null); }}
+              onDrop={(e) => { e.preventDefault(); drop(s, e.dataTransfer.getData("text/plain")); }}
+              className={`flex flex-col gap-3 rounded-2xl border bg-inset p-3 transition-colors ${overCol === s ? "border-ok" : "border-border"}`}
+            >
               <div className="flex items-center justify-between px-1">
                 <h2 id={`col-${s}`} className="text-[15px] font-semibold">{STATUS_LABEL[s]}</h2>
                 <span className="text-[13px] font-medium text-muted">{filtered ? `${shown.length} of ${all.length}` : all.length}</span>
               </div>
               <ul className="flex flex-col gap-2">
                 {shown.map((t) => (
-                  <TaskCard key={t.id} task={t} now={now} assignee={nameOf(t.assigneeId)} criteria={t.criterionIds.map(critName)} onOpen={() => setEditing({ task: t, isNew: false })} onMove={(to) => move(t, to)} />
+                  <TaskCard key={t.id} task={t} now={now} assignee={nameOf(t.assigneeId)} criteria={t.criterionIds.map(critName)} onOpen={() => setEditing({ task: t, isNew: false })} dragging={dragId === t.id} onMove={(to) => move(t, to)} onPriority={(p) => setPriority(t, p)} onDragStart={() => setDragId(t.id)} onDragEnd={() => { setDragId(null); setOverCol(null); }} />
                 ))}
               </ul>
               {shown.length === 0 && <p className="px-1 text-[13px] font-medium text-muted">{all.length ? "No tasks match the filters." : "Nothing here yet."}</p>}
