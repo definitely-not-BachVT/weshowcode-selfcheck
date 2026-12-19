@@ -124,7 +124,7 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
     change(next);
   }
   useEffect(() => {
-    if (focusId.current) { document.querySelector<HTMLElement>(`#card-${focusId.current} button`)?.focus(); focusId.current = null; }
+    if (focusId.current) { document.getElementById(`card-${focusId.current}`)?.querySelector<HTMLElement>("button")?.focus(); focusId.current = null; }
   });
   const addColumn = (name: string) => commit({ columns: [...ws.columns, { id: `c-${crypto.randomUUID().slice(0, 8)}`, name }] });
   const addCard = (status: Status, title: string) => change([...ws.tasks, { id: crypto.randomUUID(), title, status, priority: "medium", criterionIds: [], subtasks: [] }]);
