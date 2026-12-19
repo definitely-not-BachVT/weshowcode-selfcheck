@@ -2,6 +2,8 @@ import type { Priority, Status, Task } from "./workspace";
 
 export const STATUS_LABEL: Record<Status, string> = { todo: "To Do", doing: "In Progress", review: "Review", done: "Done" };
 export const PRIORITY_LABEL: Record<Priority, string> = { urgent: "Urgent", high: "High", medium: "Medium", low: "Low" };
+export const STATUS_VI: Record<Status, string> = { todo: "Cần làm", doing: "Đang làm", review: "Chờ duyệt", done: "Hoàn thành" };
+export const PRIORITY_VI: Record<Priority, string> = { urgent: "Khẩn cấp", high: "Cao", medium: "Trung bình", low: "Thấp" };
 const RANK: Record<Priority, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
 
 // Highest priority first, then the earliest due date; tasks with no due date go last. Ties keep their order.
@@ -19,17 +21,19 @@ export function dueState(t: Task, now: number): DueState | null {
   return left < 0 ? "overdue" : left < DAY ? "soon" : "later";
 }
 
-const rel = (ms: number) => {
+// Units: "5h" in English, "5 giờ" in Vietnamese.
+const unit = (n: number, u: "d" | "h" | "m", vi: boolean) => `${n}${vi ? { d: " ngày", h: " giờ", m: " phút" }[u] : u}`;
+const rel = (ms: number, vi: boolean) => {
   const m = Math.max(1, Math.round(ms / 60_000));
-  return m < 60 ? `${m}m` : m < 48 * 60 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
+  return m < 60 ? unit(m, "m", vi) : m < 48 * 60 ? unit(Math.round(m / 60), "h", vi) : unit(Math.round(m / 1440), "d", vi);
 };
-const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Ho_Chi_Minh" });
-// Short text for a card: "Overdue 3h", "Due in 5h", or "Due 19 Dec".
-export function dueLabel(t: Task, now: number): string {
+export const shortDate = (d: Date, vi = false) => new Intl.DateTimeFormat(vi ? "vi-VN" : "en-GB", { day: "numeric", month: "short", timeZone: "Asia/Ho_Chi_Minh" }).format(d);
+// Short text for a card: "Overdue 3h", "Due in 5h", or "Due 19 Dec" (vi: "Quá hạn 3h", "Hạn sau 5h", "Hạn 19 thg 12").
+export function dueLabel(t: Task, now: number, vi = false): string {
   if (!t.due) return "";
   const left = Date.parse(t.due) - now;
-  if (t.status !== "done" && left < 0) return `Overdue ${rel(-left)}`;
-  return left < 48 * HOUR && t.status !== "done" ? `Due in ${rel(left)}` : `Due ${dateFmt.format(new Date(t.due))}`;
+  if (t.status !== "done" && left < 0) return `${vi ? "Quá hạn" : "Overdue"} ${rel(-left, vi)}`;
+  return left < 48 * HOUR && t.status !== "done" ? `${vi ? "Hạn sau" : "Due in"} ${rel(left, vi)}` : `${vi ? "Hạn" : "Due"} ${shortDate(new Date(t.due), vi)}`;
 }
 
 // <input type="datetime-local"> works in the browser's local time.
@@ -42,10 +46,10 @@ export function toLocalInput(iso?: string): string {
 export const fromLocalInput = (v: string): string | undefined => (v ? new Date(v).toISOString() : undefined);
 
 // "3d 4h left", "5h 20m left", "12m left"; null once the time has passed.
-export function countdown(ms: number): string | null {
+export function countdown(ms: number, vi = false): string | null {
   if (ms <= 0) return null;
-  const m = Math.floor(ms / 60_000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
-  return d ? `${d}d ${h}h left` : h ? `${h}h ${m % 60}m left` : `${Math.max(1, m)}m left`;
+  const m = Math.floor(ms / 60_000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), left = vi ? "còn lại" : "left";
+  return d ? `${unit(d, "d", vi)} ${unit(h, "h", vi)} ${left}` : h ? `${unit(h, "h", vi)} ${unit(m % 60, "m", vi)} ${left}` : `${unit(Math.max(1, m), "m", vi)} ${left}`;
 }
 
 // Open work per member (done tasks do not count) and how much of it is overdue. Unassigned work is listed apart.

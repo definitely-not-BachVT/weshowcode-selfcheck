@@ -8,10 +8,12 @@ export function setLocal(key: string, value: string) {
   window.dispatchEvent(new Event(EVT));
 }
 
+export const subscribe = (cb: () => void) => { window.addEventListener("storage", cb); window.addEventListener(EVT, cb); return () => { window.removeEventListener("storage", cb); window.removeEventListener(EVT, cb); }; };
+
 // A localStorage value as render state: null on the server and while unknown, so there is no hydration mismatch.
 export function useLocal(key: string): string | null {
   return useSyncExternalStore(
-    (cb) => { window.addEventListener("storage", cb); window.addEventListener(EVT, cb); return () => { window.removeEventListener("storage", cb); window.removeEventListener(EVT, cb); }; },
+    subscribe,
     () => { try { return localStorage.getItem(key); } catch { return null; } },
     () => null,
   );
