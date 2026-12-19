@@ -15,7 +15,7 @@ export async function POST(req: Request) {
   if (!draft) return fail("Paste a sample answer first.", 400);
   if (draft.length > MAX_CHARS) return fail("Sample is too long (20,000 characters max).", 413);
 
-  const old = getSelfCheck(String(body?.competitionId), String(body?.roundId));
+  const old = await getSelfCheck(String(body?.competitionId), String(body?.roundId));
   const selfCheck = parseSelfCheck(body?.selfCheck, old && { provider: old.aiProvider.provider, apiKey: old.aiProvider.apiKey });
   if (typeof selfCheck === "string") return fail(selfCheck, 400);
   if (!selfCheck.enabled) return fail("Turn Self-Check on to test the rubric.", 400);

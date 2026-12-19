@@ -13,6 +13,6 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   try { body = JSON.parse(text); } catch { /* handled by the parser */ }
   const tasks = parseBoardTemplate(body);
   if (typeof tasks === "string") return NextResponse.json({ error: tasks }, { status: 400 });
-  if (!setBoardTemplate((await params).id, tasks)) return NextResponse.json({ error: "Competition not found." }, { status: 404 });
+  if (!(await setBoardTemplate((await params).id, tasks))) return NextResponse.json({ error: "Competition not found." }, { status: 404 });
   return NextResponse.json({ tasks });
 }

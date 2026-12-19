@@ -1,3 +1,5 @@
+import { kv, kvEnabled } from "./kv";
+
 const HOUR = 3_600_000;
 const MAX_IPS = 5000;
 const hits = new Map<string, number[]>();
@@ -33,10 +35,13 @@ export function rateLimited(req: Request, max = 10, windowMs = 60_000, hourlyCap
 }
 
 // Hourly cap per key. Each limiter has its own map, so churn in one (many IPs) can never evict another (a spend cap).
-// Counts only allowed calls. Same per-process memory limit as above.
-function hourlyLimiter() {
+// Memory path counts only allowed calls and is per process; the Redis path is shared by all instances.
+const COUNT = "local n=redis.call('INCR',KEYS[1]) if n==1 then redis.call('EXPIRE',KEYS[1],3600) end return n";
+function hourlyLimiter(name: string) {
   const keys = new Map<string, number[]>();
-  return (key: string, cap: number): boolean => {
+  return async (key: string, cap: number): Promise<boolean> => {
+    // shortcut: with Redis this is a fixed one-hour window that also counts blocked calls; the memory path below is sliding.
+    if (kvEnabled()) return Number(await kv("EVAL", COUNT, 1, `rl:${name}:${key}`)) > cap;
     const now = Date.now();
     const recent = (keys.get(key) ?? []).filter((t) => now - t < HOUR);
     if (recent.length >= cap) {
@@ -50,6 +55,6 @@ function hourlyLimiter() {
   };
 }
 // For spend that falls on someone other than Hustly (an organizer's own API key): key is "competition/round".
-export const scopeLimited = hourlyLimiter();
+export const scopeLimited = hourlyLimiter("scope");
 // New boards per IP. Evicting an old IP here only forgets its count.
-export const ipLimited = hourlyLimiter();
+export const ipLimited = hourlyLimiter("ip");

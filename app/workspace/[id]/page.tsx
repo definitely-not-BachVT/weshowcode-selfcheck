@@ -7,8 +7,8 @@ import { getWorkspace } from "@/lib/workspaceStore";
 
 export default async function BoardPage({ params }: { params: Promise<{ id: string }> }) {
   await connection(); // the store is in memory, so this page must not be prerendered
-  const ws = getWorkspace((await params).id);
-  const comp = ws && getCompetition(ws.competitionId);
+  const ws = await getWorkspace((await params).id);
+  const comp = ws && await getCompetition(ws.competitionId);
   const round = comp?.rounds.find((r) => r.id === ws?.roundId);
   if (!ws || !comp || !round) notFound();
   // Only criterion names go to the browser, never the AI grading rules.

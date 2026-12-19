@@ -5,7 +5,7 @@ import { listCompetitions } from "@/lib/store";
 
 export default async function WorkspacePage() {
   await connection();
-  const rounds: RoundOption[] = listCompetitions().flatMap((c) => c.rounds.map((r) => ({ competitionId: c.id, competitionName: c.name, roundId: r.id, roundName: r.name })));
+  const rounds: RoundOption[] = (await listCompetitions()).flatMap((c) => c.rounds.map((r) => ({ competitionId: c.id, competitionName: c.name, roundId: r.id, roundName: r.name })));
   return (
     <div className="flex flex-col gap-6">
       <div className="flex max-w-[720px] flex-col gap-3">

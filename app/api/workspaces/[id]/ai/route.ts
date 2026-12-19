@@ -7,7 +7,7 @@ import { getWorkspace } from "@/lib/workspaceStore";
 // AI help with the team's plan: "suggest" proposes tasks, "review" checks the plan against the rubric.
 // The board is read from the server copy, never taken from the request, and the board's id is the team's access.
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const ws = getWorkspace((await params).id);
+  const ws = await getWorkspace((await params).id);
   if (!ws) return fail("Board not found.", 404);
   const body = await req.json().catch(() => null);
   const mode = body?.mode as Mode;
@@ -15,7 +15,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const idea = typeof body?.idea === "string" ? body.idea : "";
   if (idea.length > MAX_IDEA) return fail(`The idea is too long (${MAX_IDEA} characters max).`, 413);
 
-  const comp = getCompetition(ws.competitionId);
+  const comp = await getCompetition(ws.competitionId);
   const round = comp?.rounds.find((r) => r.id === ws.roundId);
   const sc = round?.selfCheck;
   if (!comp || !round || !sc?.enabled || !sc.aiPlan) return fail("AI planning is not turned on for this round.", 403);

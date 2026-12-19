@@ -31,7 +31,7 @@ export async function runAi(req: Request, selfCheck: SelfCheck, scope: string, d
   }
   // Only paid calls count. Hustly's key also has a server-wide hourly cap; an organizer's own key does not spend it.
   if (rateLimited(req, 10, 60_000, own ? Infinity : undefined)) return fail("Too many reviews. Wait a minute and try again.", 429);
-  if (own && scopeLimited(scope, Number(process.env.OWN_KEY_HOURLY_CAP ?? 100))) return fail("This round has reached its hourly review limit. Try again later.", 429);
+  if (own && await scopeLimited(scope, Number(process.env.OWN_KEY_HOURLY_CAP ?? 100))) return fail("This round has reached its hourly review limit. Try again later.", 429);
   try {
     return NextResponse.json(await call(key));
   } catch (e) {
