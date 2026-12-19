@@ -8,7 +8,7 @@ import { getCompetition } from "@/lib/store";
 
 export default async function CompetitionPage({ params }: { params: Promise<{ id: string }> }) {
   await connection(); // the in-memory store changes between requests
-  const found = getCompetition((await params).id);
+  const found = await getCompetition((await params).id);
   if (!found) notFound();
   const comp = toPublic(found);
 

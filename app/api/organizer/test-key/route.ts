@@ -13,7 +13,7 @@ export async function POST(req: Request) {
   if (denied) return denied;
 
   const body = await req.json().catch(() => null);
-  const old = getSelfCheck(String(body?.competitionId), String(body?.roundId));
+  const old = await getSelfCheck(String(body?.competitionId), String(body?.roundId));
   // Reuse the real validation for the provider, model and key, on a one-criterion stand-in rubric.
   const probe = parseSelfCheck(
     {
@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   const sc: SelfCheck = probe;
 
   if (rateLimited(req, 10, 60_000, Infinity)) return fail("Too many tests. Wait a minute and try again.", 429);
-  if (scopeLimited(`test-key/${String(body?.competitionId)}/${String(body?.roundId)}`, 20)) return fail("Too many key tests for this round this hour. Try again later.", 429);
+  if (await scopeLimited(`test-key/${String(body?.competitionId)}/${String(body?.roundId)}`, 20)) return fail("Too many key tests for this round this hour. Try again later.", 429);
   try {
     await review(sc, "Hello.", sc.aiProvider.apiKey!);
     return NextResponse.json({ ok: true });

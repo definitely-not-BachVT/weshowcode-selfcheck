@@ -8,7 +8,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   if (denied) return denied;
 
   const { id, roundId } = await params;
-  const old = getSelfCheck(id, roundId);
+  const old = await getSelfCheck(id, roundId);
   const selfCheck = parseSelfCheck(await req.json().catch(() => null), old && { provider: old.aiProvider.provider, apiKey: old.aiProvider.apiKey });
   if (typeof selfCheck === "string") return NextResponse.json({ error: selfCheck }, { status: 400 });
 

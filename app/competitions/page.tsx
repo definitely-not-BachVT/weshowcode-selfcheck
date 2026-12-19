@@ -13,7 +13,7 @@ export default async function CompetitionsPage() {
         <p className="text-lg leading-7 text-text">Rounds that offer AI Self-Check let you score a draft before you submit.</p>
       </div>
       <ul className="flex flex-col gap-3">
-        {listCompetitions().map((c) => (
+        {(await listCompetitions()).map((c) => (
           <li key={c.id}>
             <Link href={`/competitions/${c.id}`} className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface p-4 shadow-e1 hover:bg-inset">
               <div className="mr-auto">
