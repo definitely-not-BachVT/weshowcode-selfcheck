@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { Button, Toggle } from "@/components/ui";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { Toggle } from "@/components/ui";
 import { useLocal, setLocal } from "@/lib/useLocal";
 import { useNow } from "@/lib/useNow";
 import { useLang, useT } from "@/lib/i18n";
 import { rememberBoard } from "@/lib/myBoards";
 import { countdown, shortDate, sortTasks, STATUS_LABEL, STATUS_VI } from "@/lib/workspaceView";
-import { STATUSES, type Links, type Status, type Task, type Workspace, type WorkspaceBody } from "@/lib/workspace";
+import { MAX_TASKS, moveTask, STATUSES, type Links, type Status, type Task, type Workspace, type WorkspaceBody } from "@/lib/workspace";
+import AddCard from "./AddCard";
 import AiPlanPanel from "./AiPlanPanel";
 import SubmissionHub from "./SubmissionHub";
 import TaskCard from "./TaskCard";
@@ -20,15 +21,16 @@ type Criterion = { id: string; name: string };
 export type Milestone = { id: string; name: string; end: string | null };
 type SaveState = "saved" | "saving" | "error";
 const body = (w: Workspace): WorkspaceBody => ({ teamName: w.teamName, members: w.members, tasks: w.tasks, links: w.links });
-const blank = (): Task => ({ id: crypto.randomUUID(), title: "", status: "todo", priority: "medium", criterionIds: [], subtasks: [] });
 
 export default function Board({ initial, roundName, roundId, competitionId, milestones, criteria, aiPlan }: { initial: Workspace; roundName: string; roundId: string; competitionId: string; milestones: Milestone[]; criteria: Criterion[]; aiPlan: boolean }) {
   const [ws, setWs] = useState(initial);
-  const [editing, setEditing] = useState<{ task: Task; isNew: boolean } | null>(null);
+  const [editing, setEditing] = useState<Task | null>(null);
   const [onlyHigh, setOnlyHigh] = useState(false);
   const [onlyMine, setOnlyMine] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
-  const [overCol, setOverCol] = useState<Status | null>(null);
+  // Where a dragged card would land: in this column, before this card (null: at the end).
+  const [over, setOver] = useState<{ status: Status; beforeId: string | null } | null>(null);
+  const [byPriority, setByPriority] = useState(false);
   const [save, setSave] = useState<SaveState>("saved");
   const [notice, setNotice] = useState("");
   const now = useNow();
@@ -80,14 +82,14 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
   }
   const change = (tasks: Task[]) => commit({ tasks });
   const upsert = (t: Task) => change(ws.tasks.some((x) => x.id === t.id) ? ws.tasks.map((x) => (x.id === t.id ? t : x)) : [...ws.tasks, t]);
-  const move = (t: Task, status: Status) => change(ws.tasks.map((x) => (x.id === t.id ? { ...x, status } : x)));
   const setPriority = (t: Task, priority: Task["priority"]) => change(ws.tasks.map((x) => (x.id === t.id ? { ...x, priority } : x)));
   // The card id travels in the drag; anything else dropped here (a file, text from another page) matches no task and is ignored.
   function drop(s: Status, id: string) {
-    const t = ws.tasks.find((x) => x.id === id);
-    if (t && t.status !== s) move(t, s);
-    setOverCol(null); setDragId(null);
+    const next = moveTask(ws.tasks, id, s, over?.status === s ? over.beforeId : null);
+    if (next !== ws.tasks) change(next);
+    setOver(null); setDragId(null);
   }
+  const addCard = (status: Status, title: string) => change([...ws.tasks, { id: crypto.randomUUID(), title, status, priority: "medium", criterionIds: [], subtasks: [] }]);
 
   const nameOf = (id?: string) => ws.members.find((m) => m.id === id)?.name;
   const roundEnd = milestones.find((m) => m.id === roundId)?.end;
@@ -120,6 +122,7 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
       <div className="flex flex-wrap items-center gap-2">
         <Toggle pressed={onlyHigh} onClick={() => setOnlyHigh(!onlyHigh)}>{t("Only High/Urgent", "Chỉ Cao/Khẩn cấp")}</Toggle>
         <Toggle pressed={onlyMine} onClick={() => setOnlyMine(!onlyMine)}>{t("My Tasks", "Việc của tôi")}</Toggle>
+        <Toggle pressed={byPriority} onClick={() => setByPriority(!byPriority)}>{t("Sort by priority", "Sắp theo ưu tiên")}</Toggle>
         <label className="ml-auto flex items-center gap-2 text-[13px] font-medium text-text">
           {t("I am", "Tôi là")}
           <select value={me} onChange={(e) => setLocal(meKey, e.target.value)} className="min-h-11 rounded-full border border-border-strong bg-field px-4 text-[15px] text-foreground">
@@ -128,32 +131,49 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
           </select>
         </label>
       </div>
-      <p className="text-[13px] font-medium text-muted">{t("Drag a card to another column to change its status. On a touch screen, open the card and change its Status.", "Kéo thẻ sang cột khác để đổi trạng thái. Trên màn hình cảm ứng, hãy mở thẻ rồi đổi mục Trạng thái.")}</p>
+      <p className="text-[13px] font-medium text-muted">{t("Drag a card to move it, in a column or to another one. On a touch screen, open the card and change its Status.", "Kéo thẻ để chuyển, trong cột hoặc sang cột khác. Trên màn hình cảm ứng, hãy mở thẻ rồi đổi mục Trạng thái.")}</p>
       {onlyMine && !me && <p className="text-[13px] font-medium text-text">{t("Choose your name above to see your tasks.", "Hãy chọn tên của bạn ở trên để xem việc của bạn.")}</p>}
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="relative -mx-6 flex snap-x items-start gap-4 overflow-x-auto px-6 pb-4">
         {STATUSES.map((s) => {
           const all = ws.tasks.filter((t) => t.status === s);
-          const shown = sortTasks(all.filter(visible));
+          const visibleTasks = all.filter(visible);
+          const shown = byPriority ? sortTasks(visibleTasks) : visibleTasks;
+          const here = over?.status === s && dragId !== null;
+          const line = <li aria-hidden className="h-0.5 rounded-full bg-ok" />;
           return (
             <section
               key={s} aria-labelledby={`col-${s}`}
-              onDragOver={(e) => { if (dragId) { e.preventDefault(); setOverCol(s); } }}
-              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOverCol(null); }}
+              onDragOver={(e) => { if (dragId) { e.preventDefault(); setOver({ status: s, beforeId: null }); } }}
+              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null); }}
               onDrop={(e) => { e.preventDefault(); drop(s, e.dataTransfer.getData("text/plain")); }}
-              className={`flex flex-col gap-3 rounded-2xl border bg-inset p-3 ${overCol === s ? "border-ok" : "border-border"}`}
+              className={`flex w-[284px] shrink-0 snap-start flex-col gap-2 rounded-2xl border bg-inset p-2 xl:min-w-0 xl:flex-1 ${here ? "border-ok" : "border-border"}`}
             >
-              <div className="flex items-center justify-between px-1">
+              <div className="flex items-center justify-between px-2 pt-1">
                 <h2 id={`col-${s}`} className="text-[15px] font-semibold">{t(STATUS_LABEL[s], STATUS_VI[s])}</h2>
                 <span className="text-[13px] font-medium text-muted">{filtered ? `${shown.length} ${t("of", "trên")} ${all.length}` : all.length}</span>
               </div>
               <ul className="flex flex-col gap-2">
-                {shown.map((t) => (
-                  <TaskCard key={t.id} task={t} now={now} assignee={nameOf(t.assigneeId)} criteria={t.criterionIds.map(critName)} onOpen={() => setEditing({ task: t, isNew: false })} onPriority={(p) => setPriority(t, p)} onDragStart={() => setDragId(t.id)} onDragEnd={() => { setDragId(null); setOverCol(null); }} />
+                {shown.map((task, i) => (
+                  <Fragment key={task.id}>
+                    {here && over.beforeId === task.id && line}
+                    <TaskCard
+                      task={task} now={now} assignee={nameOf(task.assigneeId)} criteria={task.criterionIds.map(critName)}
+                      onOpen={() => setEditing(task)} onPriority={(p) => setPriority(task, p)}
+                      onDragStart={() => setDragId(task.id)} onDragEnd={() => { setDragId(null); setOver(null); }}
+                      onDragOverCard={(e) => {
+                        if (!dragId) return;
+                        e.preventDefault(); e.stopPropagation();
+                        const r = e.currentTarget.getBoundingClientRect();
+                        setOver({ status: s, beforeId: e.clientY < r.top + r.height / 2 ? task.id : (shown[i + 1]?.id ?? null) });
+                      }}
+                    />
+                  </Fragment>
                 ))}
+                {here && over.beforeId === null && line}
               </ul>
-              {shown.length === 0 && <p className="px-1 text-[13px] font-medium text-muted">{all.length ? t("No tasks match the filters.", "Không có việc nào khớp bộ lọc.") : t("Nothing here yet.", "Chưa có gì ở đây.")}</p>}
-              {s === "todo" && <Button variant="dashed" onClick={() => setEditing({ task: blank(), isNew: true })}>{t("+ Add task", "+ Thêm việc")}</Button>}
+              {shown.length === 0 && !here && <p className="px-2 text-[13px] font-medium text-muted">{all.length ? t("No tasks match the filters.", "Không có việc nào khớp bộ lọc.") : t("Nothing here yet.", "Chưa có gì ở đây.")}</p>}
+              <AddCard onAdd={(title) => addCard(s, title)} disabled={ws.tasks.length >= MAX_TASKS} />
             </section>
           );
         })}
@@ -179,9 +199,10 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
 
       {editing && (
         <TaskDialog
-          key={editing.task.id} task={editing.task} isNew={editing.isNew} members={ws.members} criteria={criteria}
+          key={editing.id} task={editing} members={ws.members} criteria={criteria} me={me}
           onSave={(t) => { upsert(t); setEditing(null); }}
-          onDelete={() => { change(ws.tasks.filter((x) => x.id !== editing.task.id)); setEditing(null); }}
+          onComments={(comments) => change(ws.tasks.map((x) => (x.id === editing.id ? { ...x, comments: comments.length ? comments : undefined } : x)))}
+          onDelete={() => { change(ws.tasks.filter((x) => x.id !== editing.id)); setEditing(null); }}
           onClose={() => setEditing(null)}
         />
       )}
