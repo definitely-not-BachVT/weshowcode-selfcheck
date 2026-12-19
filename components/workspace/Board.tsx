@@ -119,7 +119,7 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
           </select>
         </label>
       </div>
-      <p className="hidden text-[13px] font-medium text-muted md:block">Drag a card to another column to change its status, or use the arrow buttons.</p>
+      <p className="text-[13px] font-medium text-muted">Drag a card to another column to change its status. On a touch screen, open the card and change its Status.</p>
       {onlyMine && !me && <p className="text-[13px] font-medium text-text">Choose your name above to see your tasks.</p>}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -132,7 +132,7 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
               onDragOver={(e) => { if (dragId) { e.preventDefault(); setOverCol(s); } }}
               onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOverCol(null); }}
               onDrop={(e) => { e.preventDefault(); drop(s, e.dataTransfer.getData("text/plain")); }}
-              className={`flex flex-col gap-3 rounded-2xl border bg-inset p-3 transition-colors ${overCol === s ? "border-ok" : "border-border"}`}
+              className={`flex flex-col gap-3 rounded-2xl border bg-inset p-3 ${overCol === s ? "border-ok" : "border-border"}`}
             >
               <div className="flex items-center justify-between px-1">
                 <h2 id={`col-${s}`} className="text-[15px] font-semibold">{STATUS_LABEL[s]}</h2>
@@ -140,7 +140,7 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
               </div>
               <ul className="flex flex-col gap-2">
                 {shown.map((t) => (
-                  <TaskCard key={t.id} task={t} now={now} assignee={nameOf(t.assigneeId)} criteria={t.criterionIds.map(critName)} onOpen={() => setEditing({ task: t, isNew: false })} dragging={dragId === t.id} onMove={(to) => move(t, to)} onPriority={(p) => setPriority(t, p)} onDragStart={() => setDragId(t.id)} onDragEnd={() => { setDragId(null); setOverCol(null); }} />
+                  <TaskCard key={t.id} task={t} now={now} assignee={nameOf(t.assigneeId)} criteria={t.criterionIds.map(critName)} onOpen={() => setEditing({ task: t, isNew: false })} onPriority={(p) => setPriority(t, p)} onDragStart={() => setDragId(t.id)} onDragEnd={() => { setDragId(null); setOverCol(null); }} />
                 ))}
               </ul>
               {shown.length === 0 && <p className="px-1 text-[13px] font-medium text-muted">{all.length ? "No tasks match the filters." : "Nothing here yet."}</p>}
