@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Button, inputBase } from "@/components/ui";
 import { lbl, RemoveButton } from "@/components/organizer/controls";
 import { useLang, useT } from "@/lib/i18n";
-import { fromLocalInput, initials, PRIORITY_LABEL, PRIORITY_VI, STATUS_LABEL, STATUS_VI, stamp, toLocalInput } from "@/lib/workspaceView";
-import { MAX_COMMENT, MAX_COMMENTS, MAX_DESCRIPTION, PRIORITIES, STATUSES, type Comment, type Member, type Priority, type Status, type Task } from "@/lib/workspace";
+import { columnName, fromLocalInput, initials, PRIORITY_LABEL, PRIORITY_VI, stamp, toLocalInput } from "@/lib/workspaceView";
+import { MAX_COMMENT, MAX_COMMENTS, MAX_DESCRIPTION, PRIORITIES, type Activity, type Column, type Comment, type Member, type Priority, type Status, type Task } from "@/lib/workspace";
 
 const field = `w-full ${inputBase}`;
 const pill = "min-h-11 cursor-pointer rounded-full border border-border-strong bg-field px-4 text-[15px] font-semibold text-foreground";
@@ -13,8 +13,8 @@ const pill = "min-h-11 cursor-pointer rounded-full border border-border-strong b
 // A card, Trello style: status on top, big title, details on the left, comments on the right. A native <dialog> traps focus,
 // closes on Esc and returns focus to the card. Comments save as soon as they are posted; the rest saves with "Save card".
 export default function TaskDialog({
-  task, members, criteria, me, onSave, onDelete, onClose, onComments,
-}: { task: Task; members: Member[]; criteria: { id: string; name: string }[]; me: string; onSave: (t: Task) => void; onDelete: () => void; onClose: () => void; onComments: (c: Comment[]) => void }) {
+  task, columns, members, criteria, me, onSave, onDelete, onClose, onComments,
+}: { task: Task; columns: Column[]; members: Member[]; criteria: { id: string; name: string }[]; me: string; onSave: (t: Task) => void; onDelete: () => void; onClose: () => void; onComments: (c: Comment[]) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const tr = useT(), vi = useLang() === "vi";
   const [title, setTitle] = useState(task.title);
@@ -31,6 +31,20 @@ export default function TaskDialog({
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
+  const colName = (id?: string) => { const c = columns.find((x) => x.id === id); return c ? columnName(c, vi) : tr("a deleted list", "một cột đã xóa"); };
+  const who = (id?: string) => (id ? nameOf(id) : tr("Someone", "Ai đó"));
+  const describe = (a: Activity) => {
+    const p = a.kind === "priority" ? [PRIORITY_LABEL, PRIORITY_VI] : null;
+    switch (a.kind) {
+      case "created": return tr("created this card", "đã tạo thẻ này");
+      case "moved": return tr(`moved this card from ${colName(a.from)} to ${colName(a.to)}`, `đã chuyển thẻ từ ${colName(a.from)} sang ${colName(a.to)}`);
+      case "priority": return tr(`changed the priority from ${p![0][a.from as Priority] ?? "?"} to ${p![0][a.to as Priority] ?? "?"}`, `đã đổi ưu tiên từ ${PRIORITY_VI[a.from as Priority] ?? "?"} sang ${PRIORITY_VI[a.to as Priority] ?? "?"}`);
+      case "assignee": return a.to ? tr(`assigned this card to ${nameOf(a.to)}`, `đã giao thẻ cho ${nameOf(a.to)}`) : tr("removed the assignee", "đã bỏ người nhận");
+      case "due": return a.to ? tr(`set the due date to ${stamp(a.to, false)}`, `đã đặt hạn là ${stamp(a.to, true)}`) : tr("removed the due date", "đã bỏ hạn");
+    }
+  };
+  // Comments and history in one list, newest first.
+  const feed = [...comments.map((c) => ({ at: c.at, c })), ...(task.activity ?? []).map((a) => ({ at: a.at, a }))].sort((x, y) => y.at.localeCompare(x.at));
 
   useEffect(() => { ref.current?.showModal(); }, []);
 
@@ -55,7 +69,7 @@ export default function TaskDialog({
     >
       <div className="flex items-center justify-between gap-3 border-b border-border px-6 py-3">
         <select value={status} onChange={(e) => setStatus(e.target.value as Status)} aria-label={tr("Status", "Trạng thái")} className={pill}>
-          {STATUSES.map((s) => <option key={s} value={s}>{tr(STATUS_LABEL[s], STATUS_VI[s])}</option>)}
+          {columns.map((c) => <option key={c.id} value={c.id}>{columnName(c, vi)}</option>)}
         </select>
         <button type="button" onClick={() => ref.current?.close()} aria-label={tr("Close", "Đóng")} className="inline-flex size-11 items-center justify-center rounded-full text-text hover:bg-inset hover:text-foreground">
           <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
@@ -138,8 +152,8 @@ export default function TaskDialog({
           </div>
         </form>
 
-        <aside aria-label={tr("Comments", "Bình luận")} className="flex flex-col gap-3 border-t border-border bg-inset p-6 md:border-l md:border-t-0">
-          <h3 className="text-[15px] font-semibold">{tr("Comments", "Bình luận")}{comments.length > 0 && ` · ${comments.length}`}</h3>
+        <aside aria-label={tr("Comments and activity", "Bình luận và hoạt động")} className="flex flex-col gap-3 border-t border-border bg-inset p-6 md:border-l md:border-t-0">
+          <h3 className="text-[15px] font-semibold">{tr("Comments and activity", "Bình luận và hoạt động")}{comments.length > 0 && ` · ${comments.length}`}</h3>
           <label className={lbl}>
             {tr("Comment as", "Bình luận với tư cách")}
             <select value={by} onChange={(e) => setBy(e.target.value)} className={field}>
@@ -156,14 +170,19 @@ export default function TaskDialog({
             {comments.length >= MAX_COMMENTS && <span className="text-[13px] font-medium text-muted">{tr("Comment limit reached", "Đã đạt giới hạn bình luận")}</span>}
           </div>
           <ul className="flex flex-col gap-3">
-            {[...comments].reverse().map((c) => (
-              <li key={c.id} className="flex gap-2">
-                <span aria-hidden className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-surface text-[11px] font-semibold text-text">{initials(nameOf(c.by))}</span>
+            {feed.map((e) => "a" in e ? (
+              <li key={e.a.id} className="flex gap-2 text-[13px] font-medium text-muted">
+                <span aria-hidden className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-surface text-[11px] font-semibold text-text">{e.a.by ? initials(nameOf(e.a.by)) : "·"}</span>
+                <p className="min-w-0 flex-1 break-words"><span className="font-semibold text-foreground">{who(e.a.by)}</span> {describe(e.a)} · {stamp(e.a.at, vi)}</p>
+              </li>
+            ) : (
+              <li key={e.c.id} className="flex gap-2">
+                <span aria-hidden className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-surface text-[11px] font-semibold text-text">{initials(nameOf(e.c.by))}</span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-medium text-muted"><span className="font-semibold text-foreground">{nameOf(c.by)}</span> · {stamp(c.at, vi)}</p>
-                  <p className="whitespace-pre-line break-words text-[15px] leading-5 text-text">{c.text}</p>
+                  <p className="text-[13px] font-medium text-muted"><span className="font-semibold text-foreground">{nameOf(e.c.by)}</span> · {stamp(e.c.at, vi)}</p>
+                  <p className="whitespace-pre-line break-words text-[15px] leading-5 text-text">{e.c.text}</p>
                 </div>
-                <RemoveButton label={tr("Delete this comment", "Xóa bình luận này")} onClick={() => setAndSaveComments(comments.filter((x) => x.id !== c.id))} />
+                <RemoveButton label={tr("Delete this comment", "Xóa bình luận này")} onClick={() => setAndSaveComments(comments.filter((x) => x.id !== e.c.id))} />
               </li>
             ))}
           </ul>

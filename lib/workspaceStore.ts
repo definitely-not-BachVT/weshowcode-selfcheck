@@ -1,5 +1,5 @@
 import { kv, kvEnabled } from "./kv";
-import type { Workspace, WorkspaceBody } from "./workspace";
+import { withColumns, type Workspace, type WorkspaceBody } from "./workspace";
 
 // Redis when configured (needed on serverless, where memory is per instance); otherwise process memory for local runs.
 const g = globalThis as unknown as { __workspaces?: Map<string, Workspace> };
@@ -18,7 +18,7 @@ function touch(id: string): Workspace | undefined {
 export async function getWorkspace(id: string): Promise<Workspace | undefined> {
   if (!kvEnabled()) return touch(id);
   const raw = await kv("GET", key(id));
-  return typeof raw === "string" ? (JSON.parse(raw) as Workspace) : undefined;
+  return typeof raw === "string" ? withColumns(JSON.parse(raw) as Workspace) : undefined;
 }
 
 export async function addWorkspace(w: Workspace): Promise<void> {
@@ -35,7 +35,7 @@ const CAS = "if redis.call('GET',KEYS[1])==ARGV[1] then redis.call('SET',KEYS[1]
 export async function saveWorkspace(id: string, body: WorkspaceBody, version: number): Promise<{ ok: true; ws: Workspace } | { ok: false; ws?: Workspace }> {
   if (!kvEnabled()) {
     const cur = touch(id);
-    if (!cur || cur.version !== version) return { ok: false, ws: cur };
+    if (!cur || cur.version !== version) return { ok: false, ws: cur && withColumns(cur) };
     const ws = { ...cur, ...body, version: cur.version + 1 };
     all().set(id, ws); // same key: keeps its place at the end
     return { ok: true, ws };
@@ -45,9 +45,9 @@ export async function saveWorkspace(id: string, body: WorkspaceBody, version: nu
     const raw = await kv("GET", key(id));
     if (typeof raw !== "string") return { ok: false };
     cur = JSON.parse(raw) as Workspace;
-    if (cur.version !== version) return { ok: false, ws: cur };
+    if (cur.version !== version) return { ok: false, ws: withColumns(cur) };
     const ws = { ...cur, ...body, version: cur.version + 1 };
     if ((await kv("EVAL", CAS, 1, key(id), raw, JSON.stringify(ws), TTL)) === 1) return { ok: true, ws };
   }
-  return { ok: false, ws: cur }; // still racing after 3 tries: the client reloads the latest copy
+  return { ok: false, ws: cur && withColumns(cur) }; // still racing after 3 tries: the client reloads the latest copy
 }

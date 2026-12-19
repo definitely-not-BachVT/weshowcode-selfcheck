@@ -18,10 +18,10 @@ const Meta = ({ icon, label, children }: { icon: string; label: string; children
 );
 
 export default function TaskCard({
-  task, assignee, criteria, now, onOpen, onPriority, onDragStart, onDragEnd, onDragOverCard,
-}: { task: Task; assignee?: string; criteria: string[]; now: number; onOpen: () => void; onPriority: (p: Priority) => void; onDragStart: () => void; onDragEnd: () => void; onDragOverCard: (e: DragEvent<HTMLLIElement>) => void }) {
+  task, assignee, criteria, now, done, onOpen, onPriority, onDragStart, onDragEnd, onDragOverCard, onKeyMove,
+}: { task: Task; assignee?: string; criteria: string[]; now: number; done: ReadonlySet<string>; onKeyMove: (key: string) => void; onOpen: () => void; onPriority: (p: Priority) => void; onDragStart: () => void; onDragEnd: () => void; onDragOverCard: (e: DragEvent<HTMLLIElement>) => void }) {
   const t = useT(), vi = useLang() === "vi";
-  const state = now ? dueState(task, now) : null;
+  const state = now ? dueState(task, now, done) : null;
   const subs = task.subtasks.length;
   const subsDone = task.subtasks.filter((s) => s.done).length;
   const comments = task.comments?.length ?? 0;
@@ -29,12 +29,15 @@ export default function TaskCard({
 
   return (
     <li
-      draggable onClick={onOpen} onDragOver={onDragOverCard} onDragEnd={onDragEnd}
+      id={`card-${task.id}`} draggable onClick={onOpen} onDragOver={onDragOverCard} onDragEnd={onDragEnd}
       onDragStart={(e) => { e.dataTransfer.setData("text/plain", task.id); e.dataTransfer.effectAllowed = "move"; onDragStart(); }}
       className="flex cursor-pointer flex-col gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 hover:border-border-strong md:cursor-grab md:active:cursor-grabbing"
     >
       {bar && <span aria-hidden className={`h-1 w-10 rounded-full ${bar}`} />}
-      <button type="button" className={`text-left text-[15px] font-medium leading-5 ${task.status === "done" ? "text-muted" : "text-foreground"}`}>{task.title}</button>
+      <button
+        type="button" onKeyDown={(e) => { if (e.shiftKey && e.key.startsWith("Arrow")) { e.preventDefault(); onKeyMove(e.key); } }}
+        className={`text-left text-[15px] font-medium leading-5 ${done.has(task.status) ? "text-muted" : "text-foreground"}`}
+      >{task.title}</button>
       {criteria.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {criteria.slice(0, 2).map((c) => <Badge key={c}>{c}</Badge>)}
@@ -49,7 +52,7 @@ export default function TaskCard({
         >
           {PRIORITIES.map((p) => <option key={p} value={p}>{t(PRIORITY_LABEL[p], PRIORITY_VI[p])}</option>)}
         </select>
-        {task.due && now > 0 && (state === "overdue" ? <Badge tone="danger">{dueLabel(task, now, vi)}</Badge> : state === "soon" ? <Badge tone="warning">{dueLabel(task, now, vi)}</Badge> : <span>{dueLabel(task, now, vi)}</span>)}
+        {task.due && now > 0 && (state === "overdue" ? <Badge tone="danger">{dueLabel(task, now, vi, done)}</Badge> : state === "soon" ? <Badge tone="warning">{dueLabel(task, now, vi, done)}</Badge> : <span>{dueLabel(task, now, vi, done)}</span>)}
         {task.description && <Meta icon="M4 6h16M4 12h16M4 18h10" label={t("Has a description", "Có mô tả")} />}
         {subs > 0 && <Meta icon="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9" label={t("Subtasks done", "Việc nhỏ đã xong")}>{subsDone}/{subs}</Meta>}
         {comments > 0 && <Meta icon="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" label={t("Comments", "Bình luận")}>{comments}</Meta>}
