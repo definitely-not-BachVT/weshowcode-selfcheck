@@ -5,16 +5,14 @@ import { useState } from "react";
 import { Button, inputBase } from "@/components/ui";
 import { lbl, Req, RemoveButton } from "@/components/organizer/controls";
 import { useT } from "@/lib/i18n";
-import { setLocal, useLocal } from "@/lib/useLocal";
+import { rememberBoard } from "@/lib/myBoards";
 
 export type RoundOption = { competitionId: string; competitionName: string; roundId: string; roundName: string };
 const field = `w-full ${inputBase}`;
-export const LAST_BOARD = "workspace-last";
 
 export default function CreateBoard({ rounds }: { rounds: RoundOption[] }) {
   const router = useRouter();
   const t = useT();
-  const last = useLocal(LAST_BOARD);
   const [pick, setPick] = useState(0);
   const [team, setTeam] = useState("");
   const [names, setNames] = useState(["", ""]);
@@ -32,7 +30,7 @@ export default function CreateBoard({ rounds }: { rounds: RoundOption[] }) {
       const res = await fetch("/api/workspaces", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ competitionId: r.competitionId, roundId: r.roundId, teamName: team, memberNames }) });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error ?? t("Could not create the board.", "Không thể tạo bảng."));
-      setLocal(LAST_BOARD, data.id);
+      rememberBoard({ id: data.id, competitionId: r.competitionId, roundId: r.roundId, teamName: team.trim() });
       router.push(`/workspace/${data.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("Could not create the board.", "Không thể tạo bảng."));
@@ -42,12 +40,14 @@ export default function CreateBoard({ rounds }: { rounds: RoundOption[] }) {
 
   return (
     <form onSubmit={create} className="flex max-w-[560px] flex-col gap-4 rounded-2xl border border-border bg-surface p-6">
-      <label className={lbl}>
-        {t("Contest round", "Vòng thi")}
-        <select value={pick} onChange={(e) => setPick(Number(e.target.value))} className={field}>
-          {rounds.map((r, i) => <option key={`${r.competitionId}/${r.roundId}`} value={i}>{r.competitionName} · {r.roundName}</option>)}
-        </select>
-      </label>
+      {rounds.length > 1 && (
+        <label className={lbl}>
+          {t("Contest round", "Vòng thi")}
+          <select value={pick} onChange={(e) => setPick(Number(e.target.value))} className={field}>
+            {rounds.map((r, i) => <option key={`${r.competitionId}/${r.roundId}`} value={i}>{r.competitionName} · {r.roundName}</option>)}
+          </select>
+        </label>
+      )}
       <label className={lbl}>
         <span>{t("Team name", "Tên nhóm")}<Req /></span>
         <input value={team} maxLength={40} onChange={(e) => { setTeam(e.target.value); setError(""); }} className={field} />
@@ -66,7 +66,6 @@ export default function CreateBoard({ rounds }: { rounds: RoundOption[] }) {
       <p className="text-[13px] font-medium text-muted">{t("You get a private link to the board. Anyone with the link can edit it, so share it only with your team.", "Bạn sẽ nhận một liên kết riêng tới bảng. Ai có liên kết đều sửa được, nên chỉ chia sẻ cho nhóm của bạn.")}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={busy}>{busy ? t("Creating…", "Đang tạo…") : t("Create board", "Tạo bảng")}</Button>
-        {last && <Button variant="secondary" onClick={() => router.push(`/workspace/${last}`)}>{t("Open my last board", "Mở bảng gần nhất của tôi")}</Button>}
       </div>
     </form>
   );

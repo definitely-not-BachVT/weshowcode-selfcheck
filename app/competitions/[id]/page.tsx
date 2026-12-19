@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import SelfCheckPanel from "@/components/review/SelfCheckPanel";
+import RoundWorkspace from "@/components/workspace/RoundWorkspace";
 import { Badge } from "@/components/ui";
 import { toPublic } from "@/lib/contests";
 import { T } from "@/lib/i18n";
@@ -15,7 +16,7 @@ export default async function CompetitionPage({ params }: { params: Promise<{ id
 
   return (
     <div className="flex flex-col gap-8">
-      <Link href="/competitions" className="text-[15px] font-medium text-link hover:underline"><T en="← All competitions" vi="← Tất cả cuộc thi" /></Link>
+      <Link href="/competitions" className="inline-flex min-h-11 items-center self-start text-[15px] font-medium text-link hover:underline"><T en="← All competitions" vi="← Tất cả cuộc thi" /></Link>
 
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface p-4 shadow-e1">
         <div className="mr-auto">
@@ -34,6 +35,7 @@ export default async function CompetitionPage({ params }: { params: Promise<{ id
             </div>
             <p className="text-base leading-6 text-text">{r.description}</p>
             <p className="text-[13px] font-medium leading-[18px] text-muted"><T en="Start" vi="Bắt đầu" /> {r.start} · <T en="End" vi="Kết thúc" /> {r.end}</p>
+            <RoundWorkspace round={{ competitionId: comp.id, competitionName: comp.name, roundId: r.id, roundName: r.name }} />
             {r.selfCheck && <SelfCheckPanel competitionId={comp.id} roundId={r.id} mode={r.selfCheck.mode} criteria={r.selfCheck.criteria} />}
           </li>
         ))}
