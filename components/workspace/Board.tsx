@@ -4,7 +4,8 @@ import { useRef, useState } from "react";
 import { Button, Toggle } from "@/components/ui";
 import { useLocal, setLocal } from "@/lib/useLocal";
 import { useNow } from "@/lib/useNow";
-import { countdown, sortTasks, STATUS_LABEL } from "@/lib/workspaceView";
+import { useLang, useT } from "@/lib/i18n";
+import { countdown, shortDate, sortTasks, STATUS_LABEL, STATUS_VI } from "@/lib/workspaceView";
 import { STATUSES, type Links, type Status, type Task, type Workspace, type WorkspaceBody } from "@/lib/workspace";
 import AiPlanPanel from "./AiPlanPanel";
 import SubmissionHub from "./SubmissionHub";
@@ -29,6 +30,7 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
   const [save, setSave] = useState<SaveState>("saved");
   const [notice, setNotice] = useState("");
   const now = useNow();
+  const t = useT(), vi = useLang() === "vi";
 
   // "Who am I" stays on this device, so My Tasks works without accounts.
   const meKey = `workspace-me/${ws.id}`;
@@ -50,18 +52,18 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
           const data = await res.json();
           latest.current = data.workspace;
           setWs(data.workspace);
-          setNotice("A teammate changed the board at the same time, so your last change was not saved. The latest board is shown.");
+          setNotice(t("A teammate changed the board at the same time, so your last change was not saved. The latest board is shown.", "Một bạn trong nhóm vừa sửa bảng cùng lúc nên thay đổi cuối của bạn chưa được lưu. Bảng mới nhất đang được hiển thị."));
           setSave("saved");
           return;
         }
-        if (!res.ok) { setSave("error"); setNotice((await res.json().catch(() => null))?.error ?? "Could not save."); return; }
+        if (!res.ok) { setSave("error"); setNotice((await res.json().catch(() => null))?.error ?? t("Could not save.", "Không thể lưu.")); return; }
         const saved: Workspace = await res.json();
         // Only the version moves forward; edits made while this save was in flight stay as they are.
         latest.current = { ...latest.current, version: saved.version };
         setWs((w) => ({ ...w, version: saved.version }));
       } while (latest.current.tasks !== sent.tasks || latest.current.links !== sent.links);
       setSave("saved"); setNotice("");
-    } catch { setSave("error"); setNotice("Could not reach the server. Your last change is not saved."); }
+    } catch { setSave("error"); setNotice(t("Could not reach the server. Your last change is not saved.", "Không kết nối được máy chủ. Thay đổi cuối của bạn chưa được lưu.")); }
     finally { busy.current = false; }
   }
   function commit(patch: { tasks?: Task[]; links?: Links }) {
@@ -84,7 +86,7 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
   const nameOf = (id?: string) => ws.members.find((m) => m.id === id)?.name;
   const roundEnd = milestones.find((m) => m.id === roundId)?.end;
   const deadline = roundEnd ? Date.parse(roundEnd) : null;
-  const left = deadline && now ? countdown(deadline - now) : null;
+  const left = deadline && now ? countdown(deadline - now, vi) : null;
   const critName = (id: string) => criteria.find((c) => c.id === id)?.name ?? id;
   const visible = (t: Task) => (!onlyHigh || t.priority === "urgent" || t.priority === "high") && (!onlyMine || (!!me && t.assigneeId === me));
   const filtered = onlyHigh || onlyMine;
@@ -98,29 +100,29 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
         </div>
         {deadline && (
           <p className="text-[15px] font-semibold">
-            {left ? <>{left} <span className="font-medium text-muted">until this round closes</span></> : <span className="text-bad-text">This round has closed</span>}
+            {left ? <>{left} <span className="font-medium text-muted">{t("until this round closes", "đến khi vòng này đóng")}</span></> : <span className="text-bad-text">{t("This round has closed", "Vòng này đã đóng")}</span>}
           </p>
         )}
         <p role="status" className={`text-[13px] font-medium ${save === "error" ? "text-bad-text" : "text-muted"}`}>
-          {save === "saving" ? "Saving…" : save === "error" ? "Not saved" : "All changes saved"}
+          {save === "saving" ? t("Saving…", "Đang lưu…") : save === "error" ? t("Not saved", "Chưa lưu") : t("All changes saved", "Đã lưu mọi thay đổi")}
         </p>
       </div>
 
       {notice && <p role="alert" className="rounded-xl border border-border bg-warn-bg px-4 py-3 text-[15px] font-medium text-warn-text">{notice}</p>}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Toggle pressed={onlyHigh} onClick={() => setOnlyHigh(!onlyHigh)}>Only High/Urgent</Toggle>
-        <Toggle pressed={onlyMine} onClick={() => setOnlyMine(!onlyMine)}>My Tasks</Toggle>
+        <Toggle pressed={onlyHigh} onClick={() => setOnlyHigh(!onlyHigh)}>{t("Only High/Urgent", "Chỉ Cao/Khẩn cấp")}</Toggle>
+        <Toggle pressed={onlyMine} onClick={() => setOnlyMine(!onlyMine)}>{t("My Tasks", "Việc của tôi")}</Toggle>
         <label className="ml-auto flex items-center gap-2 text-[13px] font-medium text-text">
-          I am
+          {t("I am", "Tôi là")}
           <select value={me} onChange={(e) => setLocal(meKey, e.target.value)} className="min-h-11 rounded-full border border-border-strong bg-field px-4 text-[15px] text-foreground">
-            <option value="">Choose your name</option>
+            <option value="">{t("Choose your name", "Chọn tên của bạn")}</option>
             {ws.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
         </label>
       </div>
-      <p className="text-[13px] font-medium text-muted">Drag a card to another column to change its status. On a touch screen, open the card and change its Status.</p>
-      {onlyMine && !me && <p className="text-[13px] font-medium text-text">Choose your name above to see your tasks.</p>}
+      <p className="text-[13px] font-medium text-muted">{t("Drag a card to another column to change its status. On a touch screen, open the card and change its Status.", "Kéo thẻ sang cột khác để đổi trạng thái. Trên màn hình cảm ứng, hãy mở thẻ rồi đổi mục Trạng thái.")}</p>
+      {onlyMine && !me && <p className="text-[13px] font-medium text-text">{t("Choose your name above to see your tasks.", "Hãy chọn tên của bạn ở trên để xem việc của bạn.")}</p>}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 xl:grid-cols-4">
         {STATUSES.map((s) => {
@@ -135,16 +137,16 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
               className={`flex flex-col gap-3 rounded-2xl border bg-inset p-3 ${overCol === s ? "border-ok" : "border-border"}`}
             >
               <div className="flex items-center justify-between px-1">
-                <h2 id={`col-${s}`} className="text-[15px] font-semibold">{STATUS_LABEL[s]}</h2>
-                <span className="text-[13px] font-medium text-muted">{filtered ? `${shown.length} of ${all.length}` : all.length}</span>
+                <h2 id={`col-${s}`} className="text-[15px] font-semibold">{t(STATUS_LABEL[s], STATUS_VI[s])}</h2>
+                <span className="text-[13px] font-medium text-muted">{filtered ? `${shown.length} ${t("of", "trên")} ${all.length}` : all.length}</span>
               </div>
               <ul className="flex flex-col gap-2">
                 {shown.map((t) => (
                   <TaskCard key={t.id} task={t} now={now} assignee={nameOf(t.assigneeId)} criteria={t.criterionIds.map(critName)} onOpen={() => setEditing({ task: t, isNew: false })} onPriority={(p) => setPriority(t, p)} onDragStart={() => setDragId(t.id)} onDragEnd={() => { setDragId(null); setOverCol(null); }} />
                 ))}
               </ul>
-              {shown.length === 0 && <p className="px-1 text-[13px] font-medium text-muted">{all.length ? "No tasks match the filters." : "Nothing here yet."}</p>}
-              {s === "todo" && <Button variant="dashed" onClick={() => setEditing({ task: blank(), isNew: true })}>+ Add task</Button>}
+              {shown.length === 0 && <p className="px-1 text-[13px] font-medium text-muted">{all.length ? t("No tasks match the filters.", "Không có việc nào khớp bộ lọc.") : t("Nothing here yet.", "Chưa có gì ở đây.")}</p>}
+              {s === "todo" && <Button variant="dashed" onClick={() => setEditing({ task: blank(), isNew: true })}>{t("+ Add task", "+ Thêm việc")}</Button>}
             </section>
           );
         })}
@@ -156,12 +158,12 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
         <TeamLoad ws={ws} tasks={ws.tasks} now={now} />
         <SubmissionHub links={ws.links} onSave={(links) => commit({ links })} selfCheckHref={criteria.length ? `/competitions/${competitionId}` : undefined} />
         <section aria-labelledby="ms-h" className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4">
-          <h2 id="ms-h" className="text-[15px] font-semibold">Milestones</h2>
+          <h2 id="ms-h" className="text-[15px] font-semibold">{t("Milestones", "Các mốc")}</h2>
           <ol className="flex flex-col gap-2">
             {milestones.map((m) => (
               <li key={m.id} className="flex items-center justify-between gap-2 text-[15px] font-medium">
                 <span className={m.id === roundId ? "text-foreground" : "text-text"}>{m.name}</span>
-                <span className="text-[13px] text-muted">{m.end && now ? (Date.parse(m.end) < now ? "Closed" : new Date(m.end).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Ho_Chi_Minh" })) : ""}</span>
+                <span className="text-[13px] text-muted">{m.end && now ? (Date.parse(m.end) < now ? t("Closed", "Đã đóng") : shortDate(new Date(m.end), vi)) : ""}</span>
               </li>
             ))}
           </ol>
