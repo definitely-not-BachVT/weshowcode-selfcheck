@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Toggle } from "@/components/ui";
 import { useLocal, setLocal } from "@/lib/useLocal";
 import { useNow } from "@/lib/useNow";
@@ -30,6 +30,22 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
   const [colEdit, setColEdit] = useState<string | null>(null);
   const [live, setLive] = useState("");
   const focusId = useRef<string | null>(null);
+  const [freshId, setFreshId] = useState("");
+  // Where every card was just before an edit, so cards can glide to their new place (FLIP).
+  const rects = useRef<Map<string, DOMRect>>(new Map());
+  const snap = () => document.querySelectorAll<HTMLElement>("[id^=card-]").forEach((el) => rects.current.set(el.id, el.getBoundingClientRect()));
+  useLayoutEffect(() => {
+    if (!rects.current.size) return;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    rects.current.forEach((was, id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const r = el.getBoundingClientRect(), dx = was.left - r.left, dy = was.top - r.top;
+      if (!dx && !dy) return;
+      el.animate(calm ? [{ opacity: 0.6 }, { opacity: 1 }] : [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: calm ? 150 : 200, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+    });
+    rects.current.clear();
+  });
   const [onlyHigh, setOnlyHigh] = useState(false);
   const [onlyMine, setOnlyMine] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -88,6 +104,7 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
   // Every edit of a card leaves a history entry (who, what), computed here so no caller can forget it.
   // columns, when given, are saved together with the cards (a deleted column and its moved cards must reach the server in one save).
   function change(tasks: Task[], columns?: Column[]) {
+    snap();
     const before = new Map(latest.current.tasks.map((x) => [x.id, x]));
     const by = me || undefined;
     commit({ ...(columns && { columns }), tasks: tasks.map((x) => {
@@ -127,7 +144,7 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
     if (focusId.current) { document.querySelector<HTMLElement>(`#card-${focusId.current} button`)?.focus(); focusId.current = null; }
   });
   const addColumn = (name: string) => commit({ columns: [...ws.columns, { id: `c-${crypto.randomUUID().slice(0, 8)}`, name }] });
-  const addCard = (status: Status, title: string) => change([...ws.tasks, { id: crypto.randomUUID(), title, status, priority: "medium", criterionIds: [], subtasks: [] }]);
+  const addCard = (status: Status, title: string) => { const id = crypto.randomUUID(); setFreshId(id); setTimeout(() => setFreshId(""), 600); change([...ws.tasks, { id, title, status, priority: "medium", criterionIds: [], subtasks: [] }]); };
 
   const nameOf = (id?: string) => ws.members.find((m) => m.id === id)?.name;
   const roundEnd = milestones.find((m) => m.id === roundId)?.end;
@@ -211,7 +228,7 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
                   <Fragment key={task.id}>
                     {here && over.beforeId === task.id && line}
                     <TaskCard
-                      task={task} now={now} done={done} onKeyMove={(k) => keyMove(task, k)} assignee={nameOf(task.assigneeId)} criteria={task.criterionIds.map(critName)}
+                      task={task} now={now} done={done} fresh={task.id === freshId} onKeyMove={(k) => keyMove(task, k)} assignee={nameOf(task.assigneeId)} criteria={task.criterionIds.map(critName)}
                       onOpen={() => setEditing(task)} onPriority={(p) => setPriority(task, p)}
                       onDragStart={() => setDragId(task.id)} onDragEnd={() => { setDragId(null); setOver(null); }}
                       onDragOverCard={(e) => {
@@ -257,7 +274,7 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
           onSave={(name, isDone) => { commit({ columns: ws.columns.map((c) => (c.id === colEdit ? { ...c, name: name || undefined, done: isDone || undefined } : c)) }); setColEdit(null); }}
           onShift={(dir) => commit({ columns: shiftColumn(ws.columns, colEdit, dir) })}
           onDelete={(moveTo) => { const r = removeColumn(ws.columns, ws.tasks, colEdit, moveTo); if (r) change(r.tasks, r.columns);  setColEdit(null); }}
-          onClose={() => setColEdit(null)}
+          onClose={() => setColEdit((cur) => (cur === colEdit ? null : cur))}
         />
       )}
 
@@ -267,7 +284,7 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
           onSave={(t) => { upsert(t); setEditing(null); }}
           onComments={(comments) => change(ws.tasks.map((x) => (x.id === editing.id ? { ...x, comments: comments.length ? comments : undefined } : x)))}
           onDelete={() => { change(ws.tasks.filter((x) => x.id !== editing.id)); setEditing(null); }}
-          onClose={() => setEditing(null)}
+          onClose={() => setEditing((cur) => (cur?.id === editing.id ? null : cur))}
         />
       )}
     </div>

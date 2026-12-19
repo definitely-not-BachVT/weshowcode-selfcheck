@@ -54,18 +54,21 @@ export default function TaskDialog({
     onSave({ ...task, title: name, description: description.trim() || undefined, status, priority, due: fromLocalInput(due), assigneeId: assigneeId || undefined, criterionIds, subtasks: subtasks.filter((s) => s.text.trim()).map((s) => ({ ...s, text: s.text.trim() })), comments: comments.length ? comments : undefined });
   }
   function setAndSaveComments(next: Comment[]) { setComments(next); onComments(next); }
+  const [fresh, setFresh] = useState("");
   function post() {
     const body = text.trim();
     if (!body || !by || comments.length >= MAX_COMMENTS) return;
-    setAndSaveComments([...comments, { id: crypto.randomUUID(), by, text: body, at: new Date().toISOString() }]);
+    const id = crypto.randomUUID();
+    setFresh(id);
+    setAndSaveComments([...comments, { id, by, text: body, at: new Date().toISOString() }]);
     setText("");
   }
   const done = subtasks.filter((s) => s.done).length;
 
   return (
     <dialog
-      ref={ref} onClose={onClose} aria-labelledby="task-dialog-title"
-      className="m-auto max-h-[90vh] w-[min(880px,calc(100vw-32px))] overflow-y-auto rounded-2xl border border-border bg-surface p-0 text-foreground backdrop:bg-black/60"
+      ref={ref} onClose={() => setTimeout(onClose, 160)} aria-labelledby="task-dialog-title"
+      className="dlg m-auto max-h-[90vh] w-[min(880px,calc(100vw-32px))] overflow-y-auto rounded-2xl border border-border bg-surface p-0 text-foreground backdrop:bg-black/60"
     >
       <div className="flex items-center justify-between gap-3 border-b border-border px-6 py-3">
         <select value={status} onChange={(e) => setStatus(e.target.value as Status)} aria-label={tr("Status", "Trạng thái")} className={pill}>
@@ -131,7 +134,7 @@ export default function TaskDialog({
 
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-[13px] font-medium text-text">{tr("Subtasks", "Việc nhỏ")}{subtasks.length > 0 && ` · ${done}/${subtasks.length}`}</legend>
-            {subtasks.length > 0 && <div aria-hidden className="h-1.5 rounded-full bg-inset"><div className="h-full rounded-full bg-ok" style={{ width: `${(done / subtasks.length) * 100}%` }} /></div>}
+            {subtasks.length > 0 && <div aria-hidden className="h-1.5 rounded-full bg-inset"><div className="h-full origin-left rounded-full bg-ok transition-transform duration-200 ease-[var(--ease-out)] motion-reduce:transition-none" style={{ transform: `scaleX(${done / subtasks.length})` }} /></div>}
             {subtasks.map((s, i) => (
               <div key={i} className="flex items-center gap-2">
                 <input type="checkbox" aria-label={tr(`Subtask ${i + 1} done`, `Việc nhỏ ${i + 1} đã xong`)} checked={s.done} onChange={(e) => setSubtasks(subtasks.map((x, j) => (j === i ? { ...x, done: e.target.checked } : x)))} className="size-5 shrink-0 accent-[var(--ok)]" />
@@ -176,7 +179,7 @@ export default function TaskDialog({
                 <p className="min-w-0 flex-1 break-words"><span className="font-semibold text-foreground">{who(e.a.by)}</span> {describe(e.a)} · {stamp(e.a.at, vi)}</p>
               </li>
             ) : (
-              <li key={e.c.id} className="flex gap-2">
+              <li key={e.c.id} className={`flex gap-2 ${e.c.id === fresh ? "enter" : ""}`}>
                 <span aria-hidden className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-surface text-[11px] font-semibold text-text">{initials(nameOf(e.c.by))}</span>
                 <div className="min-w-0 flex-1">
                   <p className="text-[13px] font-medium text-muted"><span className="font-semibold text-foreground">{nameOf(e.c.by)}</span> · {stamp(e.c.at, vi)}</p>
