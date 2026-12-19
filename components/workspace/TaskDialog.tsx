@@ -103,7 +103,7 @@ export default function TaskDialog({
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
           {!isNew && (
             <Button variant="ghost" className={confirmDelete ? "text-bad-text" : ""} onClick={() => (confirmDelete ? onDelete() : setConfirmDelete(true))}>
-              {confirmDelete ? "Confirm delete" : "Delete task"}
+              {confirmDelete ? "Yes, delete this task" : "Delete task"}
             </Button>
           )}
           <span className="mr-auto" />
