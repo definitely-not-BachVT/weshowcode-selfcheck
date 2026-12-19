@@ -1,10 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { Button, Toggle } from "@/components/ui";
 import { useLocal, setLocal } from "@/lib/useLocal";
 import { useNow } from "@/lib/useNow";
 import { useLang, useT } from "@/lib/i18n";
+import { rememberBoard } from "@/lib/myBoards";
 import { countdown, shortDate, sortTasks, STATUS_LABEL, STATUS_VI } from "@/lib/workspaceView";
 import { STATUSES, type Links, type Status, type Task, type Workspace, type WorkspaceBody } from "@/lib/workspace";
 import AiPlanPanel from "./AiPlanPanel";
@@ -31,6 +33,10 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
   const [notice, setNotice] = useState("");
   const now = useNow();
   const t = useT(), vi = useLang() === "vi";
+
+  // Opening a board by its link adds it to "My boards" on this device.
+  const { id: boardId, competitionId: boardComp, roundId: boardRound, teamName } = ws;
+  useEffect(() => { rememberBoard({ id: boardId, competitionId: boardComp, roundId: boardRound, teamName }); }, [boardId, boardComp, boardRound, teamName]);
 
   // "Who am I" stays on this device, so My Tasks works without accounts.
   const meKey = `workspace-me/${ws.id}`;
@@ -93,6 +99,7 @@ export default function Board({ initial, roundName, roundId, competitionId, mile
 
   return (
     <div className="flex flex-col gap-6">
+      <Link href={`/competitions/${competitionId}`} className="inline-flex min-h-11 items-center text-[15px] font-medium text-link hover:underline">{t("← Back to the competition", "← Về trang cuộc thi")}</Link>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-[13px] font-medium text-muted">{roundName}</p>

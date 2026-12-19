@@ -1,28 +1,43 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { usePathname } from "next/navigation";
+import { Suspense, useEffect } from "react";
 import { setLang, useLang, useT, type Lang } from "@/lib/i18n";
 
-const NAV = [
+const PARTICIPANT = [
   { href: "/competitions", en: "Competitions", vi: "Cuộc thi" },
-  { href: "/organizer", en: "Organizer", vi: "Ban tổ chức" },
-  { href: "/dashboard", en: "Dashboard", vi: "Thống kê" },
-  { href: "/workspace", en: "Workspace", vi: "Không gian làm việc" },
+  { href: "/workspace", en: "My boards", vi: "Bảng của tôi" },
+];
+const ORGANIZER = [
+  { href: "/organizer", en: "Settings", vi: "Cài đặt" },
+  { href: "/organizer/stats", en: "Stats", vi: "Thống kê" },
+  { href: "/competitions", en: "Participant site", vi: "Trang thí sinh" },
 ];
 const LANGS: Lang[] = ["en", "vi"];
 
+// usePathname must sit under Suspense; until it is known the header shows the participant links.
+function WithPath() {
+  const path = usePathname();
+  return <NavView organizer={path === "/organizer" || path.startsWith("/organizer/")} />;
+}
 export default function Nav() {
+  return <Suspense fallback={<NavView organizer={false} />}><WithPath /></Suspense>;
+}
+
+function NavView({ organizer }: { organizer: boolean }) {
   const t = useT();
   const lang = useLang();
+  const links = organizer ? ORGANIZER : PARTICIPANT;
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   return (
     <nav className="mx-auto flex min-h-[76px] max-w-[1200px] flex-wrap items-center justify-between gap-x-6 gap-y-1 px-6 py-3">
-      <Link href="/competitions" className="inline-flex min-h-11 items-center whitespace-nowrap font-display text-lg font-bold">
+      <Link href={organizer ? "/organizer" : "/competitions"} className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap font-display text-lg font-bold">
         Hustlyspace Reviewer
+        {organizer && <span className="rounded-full border border-border-strong px-2 py-0.5 font-sans text-[13px] font-semibold text-text">{t("Organizer area", "Khu ban tổ chức")}</span>}
       </Link>
       <ul className="flex flex-wrap items-center gap-x-6 gap-y-1 text-[15px] font-medium text-text">
-        {NAV.map((n) => (
+        {links.map((n) => (
           <li key={n.href}>
             <Link href={n.href} className="inline-flex min-h-11 items-center hover:text-foreground">{t(n.en, n.vi)}</Link>
           </li>
