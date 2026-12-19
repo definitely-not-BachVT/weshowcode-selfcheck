@@ -5,8 +5,10 @@ export const PRIORITIES = ["urgent", "high", "medium", "low"] as const;
 export type Status = (typeof STATUSES)[number];
 export type Priority = (typeof PRIORITIES)[number];
 export type Subtask = { text: string; done: boolean };
+// A comment on a card. There are no accounts, so "by" is a member of the team, chosen by whoever writes it.
+export type Comment = { id: string; by: string; text: string; at: string };
 // due is an ISO date-time (UTC). criterionIds point at the round's rubric, so the board shows where effort goes.
-export type Task = { id: string; title: string; description?: string; status: Status; priority: Priority; due?: string; criterionIds: string[]; assigneeId?: string; subtasks: Subtask[] };
+export type Task = { id: string; title: string; description?: string; status: Status; priority: Priority; due?: string; criterionIds: string[]; assigneeId?: string; subtasks: Subtask[]; comments?: Comment[] };
 export type Member = { id: string; name: string };
 export type Links = { github: string; figma: string; slides: string; video: string; memo: string };
 export const LINK_KEYS = ["github", "figma", "slides", "video", "memo"] as const;
@@ -26,6 +28,21 @@ export function parseRoundDate(s: string, endOfDay = false): Date | null {
   const ms = Date.UTC(y, mo - 1, d, (hasTime ? h : endOfDay ? 23 : 0) - 7, hasTime ? mi : endOfDay ? 59 : 0, endOfDay && !hasTime ? 59 : 0);
   return Number.isNaN(ms) ? null : new Date(ms);
 }
+// Put a card in a column: before the card "beforeId" or, without one, at the end of that column. The array order is the board order.
+export function moveTask(tasks: Task[], id: string, status: Status, beforeId: string | null): Task[] {
+  const card = tasks.find((t) => t.id === id);
+  if (!card || beforeId === id) return tasks;
+  const rest = tasks.filter((t) => t.id !== id);
+  let at = beforeId ? rest.findIndex((t) => t.id === beforeId) : -1;
+  if (at < 0) {
+    let last = -1;
+    rest.forEach((t, i) => { if (t.status === status) last = i; });
+    at = last < 0 ? rest.length : last + 1; // after the column's last card, or at the end when it is empty
+  }
+  const next = [...rest.slice(0, at), { ...card, status }, ...rest.slice(at)];
+  return next.every((t, i) => t.id === tasks[i].id && t.status === tasks[i].status) ? tasks : next; // dropped where it already was
+}
+
 export const roundEnd = (r: Round) => parseRoundDate(r.end, true);
 
 // ---- Default templates, by contest type. Rubric ids that the round does not have are dropped when a board is created.
@@ -108,8 +125,8 @@ export function parseBoardTemplate(v: unknown): TemplateTask[] | string {
   return out;
 }
 
-const MAX_MEMBERS = 8, MAX_TASKS = 100, MAX_SUBTASKS = 10;
-export const MAX_DESCRIPTION = 2000;
+const MAX_MEMBERS = 8, MAX_SUBTASKS = 10, MAX_BOARD_COMMENTS = 200;
+export const MAX_TASKS = 100, MAX_DESCRIPTION = 2000, MAX_COMMENTS = 20, MAX_COMMENT = 500;
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" ? (v as Obj) : {});
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -156,8 +173,18 @@ export function parseWorkspaceBody(v: unknown, round: Round): WorkspaceBody | st
     if (subtasks.length > MAX_SUBTASKS || subtasks.some((s) => !s.text || s.text.length > 120)) return `Subtasks: up to ${MAX_SUBTASKS}, each 1 to 120 characters.`;
     const id = str(t.id);
     if (!id || id.length > 60) return "Every task needs an id.";
-    tasks.push({ id, title, description: description || undefined, status: t.status as Status, priority: t.priority as Priority, due: due ? new Date(due).toISOString() : undefined, criterionIds: [...new Set(criterionIds)], assigneeId: assigneeId || undefined, subtasks });
+    const comments: Comment[] = arr(t.comments).map((c) => ({ id: str(obj(c).id), by: str(obj(c).by), text: str(obj(c).text), at: str(obj(c).at) }));
+    if (comments.length > MAX_COMMENTS) return `A card has at most ${MAX_COMMENTS} comments.`;
+    for (const c of comments) {
+      if (!c.id || c.id.length > 60 || !c.text || c.text.length > MAX_COMMENT) return `A comment is 1 to ${MAX_COMMENT} characters.`;
+      if (!members.some((m) => m.id === c.by)) return "A comment is from someone who is not on the team.";
+      if (!c.at || Number.isNaN(Date.parse(c.at))) return "A comment has an invalid time.";
+      c.at = new Date(c.at).toISOString();
+    }
+    if (new Set(comments.map((c) => c.id)).size !== comments.length) return "Comment ids must be unique.";
+    tasks.push({ id, title, description: description || undefined, status: t.status as Status, priority: t.priority as Priority, due: due ? new Date(due).toISOString() : undefined, criterionIds: [...new Set(criterionIds)], assigneeId: assigneeId || undefined, subtasks, comments: comments.length ? comments : undefined });
   }
+  if (tasks.reduce((n, t) => n + (t.comments?.length ?? 0), 0) > MAX_BOARD_COMMENTS) return `A board has at most ${MAX_BOARD_COMMENTS} comments.`;
   if (new Set(tasks.map((t) => t.id)).size !== tasks.length) return "Task ids must be unique.";
 
   const rawLinks = obj(b.links);

@@ -36,6 +36,10 @@ export function dueLabel(t: Task, now: number, vi = false): string {
   return left < 48 * HOUR && t.status !== "done" ? `${vi ? "Hạn sau" : "Due in"} ${rel(left, vi)}` : `${vi ? "Hạn" : "Due"} ${shortDate(new Date(t.due), vi)}`;
 }
 
+// "19 Dec, 14:05" for comments, in Vietnam time.
+export const stamp = (iso: string, vi = false) => new Intl.DateTimeFormat(vi ? "vi-VN" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(iso));
+export const initials = (name: string) => name.trim().split(/\s+/).slice(-2).map((w) => w[0]?.toUpperCase() ?? "").join("");
+
 // <input type="datetime-local"> works in the browser's local time.
 const pad = (n: number) => String(n).padStart(2, "0");
 export function toLocalInput(iso?: string): string {
