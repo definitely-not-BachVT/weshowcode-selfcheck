@@ -1,6 +1,6 @@
 import type { Round, SelfCheck } from "./contests";
-import { PRIORITIES, roundEnd, type Priority, type TemplateTask, type Workspace } from "./workspace";
-import { dueState } from "./workspaceView";
+import { doneIds, PRIORITIES, roundEnd, type Priority, type TemplateTask, type Workspace } from "./workspace";
+import { columnName, dueState } from "./workspaceView";
 
 export type Mode = "suggest" | "review";
 export type Level = "none" | "partial" | "good";
@@ -47,9 +47,10 @@ ${s.criteria.map((c) => `- id: ${c.id} | ${esc(c.name)}: ${esc(c.asks)}`).join("
 }
 
 export function buildPlanInput(ws: Workspace, idea: string, now: number): string {
+  const done = doneIds(ws.columns);
   const lines = ws.tasks.map((t) => {
-    const late = dueState(t, now) === "overdue" ? ", overdue" : "";
-    return `- [${t.status}] ${esc(t.title)} (${t.priority}${t.due ? `, due ${t.due.slice(0, 10)}` : ""}${late}${t.criterionIds.length ? `, serves: ${t.criterionIds.join(" ")}` : ""}${t.assigneeId ? "" : ", unassigned"})`;
+    const late = dueState(t, now, done) === "overdue" ? ", overdue" : "";
+    return `- [${esc(columnName(ws.columns.find((c) => c.id === t.status) ?? { id: t.status }, false))}] ${esc(t.title)} (${t.priority}${t.due ? `, due ${t.due.slice(0, 10)}` : ""}${late}${t.criterionIds.length ? `, serves: ${t.criterionIds.join(" ")}` : ""}${t.assigneeId ? "" : ", unassigned"})`;
   });
   return `<board>\n${lines.join("\n") || "(empty)"}\n</board>${idea.trim() ? `\n<idea>\n${esc(idea.trim())}\n</idea>` : ""}`;
 }
@@ -99,12 +100,13 @@ export function simulateSuggestions(ws: Workspace, s: SelfCheck): Suggestions {
 }
 
 export function simulateReview(ws: Workspace, s: SelfCheck, now: number): PlanReview {
-  const open = ws.tasks.filter((t) => t.status !== "done");
+  const done = doneIds(ws.columns);
+  const open = ws.tasks.filter((t) => !done.has(t.status));
   const coverage = s.criteria.map((c): Coverage => {
     const n = ws.tasks.filter((t) => t.criterionIds.includes(c.id)).length;
     return { id: c.id, name: c.name, level: n === 0 ? "none" : n === 1 ? "partial" : "good", note: n === 0 ? "No task serves this criterion yet." : `${n} task${n === 1 ? "" : "s"} tagged.` };
   });
-  const late = open.filter((t) => dueState(t, now) === "overdue").length;
+  const late = open.filter((t) => dueState(t, now, done) === "overdue").length;
   const nobody = open.filter((t) => !t.assigneeId).length;
   const risks = [late && `${late} open task${late === 1 ? " is" : "s are"} overdue.`, nobody && `${nobody} open task${nobody === 1 ? " has" : "s have"} nobody assigned.`, !ws.tasks.length && "The board is empty."].filter(Boolean) as string[];
   const gaps = coverage.filter((c) => c.level === "none").map((c) => c.name);

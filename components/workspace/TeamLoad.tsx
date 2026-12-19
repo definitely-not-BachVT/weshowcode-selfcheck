@@ -5,9 +5,9 @@ import { useT } from "@/lib/i18n";
 import { Badge } from "@/components/ui";
 import { teamLoad } from "@/lib/workspaceView";
 
-export default function TeamLoad({ ws, tasks, now }: { ws: Pick<Workspace, "members">; tasks: Task[]; now: number }) {
+export default function TeamLoad({ ws, tasks, now, done }: { ws: Pick<Workspace, "members">; tasks: Task[]; now: number; done: ReadonlySet<string> }) {
   const t = useT();
-  const { members, unassigned } = teamLoad(ws.members, tasks, now);
+  const { members, unassigned } = teamLoad(ws.members, tasks, now, done);
   const max = Math.max(1, ...members.map((m) => m.open));
   return (
     <section aria-labelledby="load-h" className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4">

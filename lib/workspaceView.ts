@@ -1,8 +1,10 @@
-import type { Priority, Status, Task } from "./workspace";
+import { DEFAULT_DONE, type Column, type Priority, type Task } from "./workspace";
 
-export const STATUS_LABEL: Record<Status, string> = { todo: "To Do", doing: "In Progress", review: "Review", done: "Done" };
+export const STATUS_LABEL: Record<string, string> = { todo: "To Do", doing: "In Progress", review: "Review", done: "Done" };
+// A column shows the name its team gave it, or the translated default label.
+export const columnName = (c: Column, vi: boolean) => c.name ?? (vi ? STATUS_VI[c.id] : STATUS_LABEL[c.id]) ?? c.id;
 export const PRIORITY_LABEL: Record<Priority, string> = { urgent: "Urgent", high: "High", medium: "Medium", low: "Low" };
-export const STATUS_VI: Record<Status, string> = { todo: "Cần làm", doing: "Đang làm", review: "Chờ duyệt", done: "Hoàn thành" };
+export const STATUS_VI: Record<string, string> = { todo: "Cần làm", doing: "Đang làm", review: "Chờ duyệt", done: "Hoàn thành" };
 export const PRIORITY_VI: Record<Priority, string> = { urgent: "Khẩn cấp", high: "Cao", medium: "Trung bình", low: "Thấp" };
 const RANK: Record<Priority, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
 
@@ -15,8 +17,8 @@ export function sortTasks(tasks: Task[]): Task[] {
 export type DueState = "overdue" | "soon" | "later";
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 // "soon" means within 24 hours. A finished task is never highlighted.
-export function dueState(t: Task, now: number): DueState | null {
-  if (!t.due || t.status === "done") return null;
+export function dueState(t: Task, now: number, done: ReadonlySet<string> = DEFAULT_DONE): DueState | null {
+  if (!t.due || done.has(t.status)) return null;
   const left = Date.parse(t.due) - now;
   return left < 0 ? "overdue" : left < DAY ? "soon" : "later";
 }
@@ -29,11 +31,11 @@ const rel = (ms: number, vi: boolean) => {
 };
 export const shortDate = (d: Date, vi = false) => new Intl.DateTimeFormat(vi ? "vi-VN" : "en-GB", { day: "numeric", month: "short", timeZone: "Asia/Ho_Chi_Minh" }).format(d);
 // Short text for a card: "Overdue 3h", "Due in 5h", or "Due 19 Dec" (vi: "Quá hạn 3h", "Hạn sau 5h", "Hạn 19 thg 12").
-export function dueLabel(t: Task, now: number, vi = false): string {
+export function dueLabel(t: Task, now: number, vi = false, done: ReadonlySet<string> = DEFAULT_DONE): string {
   if (!t.due) return "";
   const left = Date.parse(t.due) - now;
-  if (t.status !== "done" && left < 0) return `${vi ? "Quá hạn" : "Overdue"} ${rel(-left, vi)}`;
-  return left < 48 * HOUR && t.status !== "done" ? `${vi ? "Hạn sau" : "Due in"} ${rel(left, vi)}` : `${vi ? "Hạn" : "Due"} ${shortDate(new Date(t.due), vi)}`;
+  if (!done.has(t.status) && left < 0) return `${vi ? "Quá hạn" : "Overdue"} ${rel(-left, vi)}`;
+  return left < 48 * HOUR && !done.has(t.status) ? `${vi ? "Hạn sau" : "Due in"} ${rel(left, vi)}` : `${vi ? "Hạn" : "Due"} ${shortDate(new Date(t.due), vi)}`;
 }
 
 // "19 Dec, 14:05" for comments, in Vietnam time.
@@ -58,9 +60,9 @@ export function countdown(ms: number, vi = false): string | null {
 
 // Open work per member (done tasks do not count) and how much of it is overdue. Unassigned work is listed apart.
 export type Load = { id: string; name: string; open: number; overdue: number };
-export function teamLoad(members: { id: string; name: string }[], tasks: Task[], now: number): { members: Load[]; unassigned: number } {
-  const open = tasks.filter((t) => t.status !== "done");
-  const late = (t: Task) => dueState(t, now) === "overdue";
+export function teamLoad(members: { id: string; name: string }[], tasks: Task[], now: number, done: ReadonlySet<string> = DEFAULT_DONE): { members: Load[]; unassigned: number } {
+  const open = tasks.filter((t) => !done.has(t.status));
+  const late = (t: Task) => dueState(t, now, done) === "overdue";
   return {
     members: members.map((m) => { const mine = open.filter((t) => t.assigneeId === m.id); return { id: m.id, name: m.name, open: mine.length, overdue: mine.filter(late).length }; }),
     unassigned: open.filter((t) => !t.assigneeId || !members.some((m) => m.id === t.assigneeId)).length,

@@ -1,20 +1,30 @@
 import type { BoardTemplateTask, Competition, Round } from "./contests";
 
-export const STATUSES = ["todo", "doing", "review", "done"] as const;
 export const PRIORITIES = ["urgent", "high", "medium", "low"] as const;
-export type Status = (typeof STATUSES)[number];
+// A column's id. The four default columns keep the ids tasks have always had; teams add their own.
+export type Status = string;
+// name is only set for a column the team named; the default ones show a translated label. done marks "finished" work: never overdue, not counted as open.
+export type Column = { id: string; name?: string; done?: boolean };
+export const DEFAULT_COLUMNS: readonly Column[] = [{ id: "todo" }, { id: "doing" }, { id: "review" }, { id: "done", done: true }];
+export const DEFAULT_DONE: ReadonlySet<string> = new Set(["done"]);
+export const MAX_COLUMNS = 8, MAX_COLUMN_NAME = 40;
 export type Priority = (typeof PRIORITIES)[number];
 export type Subtask = { text: string; done: boolean };
 // A comment on a card. There are no accounts, so "by" is a member of the team, chosen by whoever writes it.
 export type Comment = { id: string; by: string; text: string; at: string };
+// What changed on a card. Ids, not words, so the history reads in the language of whoever opens it. "by" is the team member who was
+// chosen on that device, or none; with no accounts this is a convenience, not proof.
+export const ACTIVITY_KINDS = ["created", "moved", "priority", "assignee", "due"] as const;
+export type Activity = { id: string; by?: string; kind: (typeof ACTIVITY_KINDS)[number]; from?: string; to?: string; at: string };
+export const MAX_ACTIVITY = 10;
 // due is an ISO date-time (UTC). criterionIds point at the round's rubric, so the board shows where effort goes.
-export type Task = { id: string; title: string; description?: string; status: Status; priority: Priority; due?: string; criterionIds: string[]; assigneeId?: string; subtasks: Subtask[]; comments?: Comment[] };
+export type Task = { id: string; title: string; description?: string; status: Status; priority: Priority; due?: string; criterionIds: string[]; assigneeId?: string; subtasks: Subtask[]; comments?: Comment[]; activity?: Activity[] };
 export type Member = { id: string; name: string };
 export type Links = { github: string; figma: string; slides: string; video: string; memo: string };
 export const LINK_KEYS = ["github", "figma", "slides", "video", "memo"] as const;
-export type Workspace = { id: string; competitionId: string; roundId: string; teamName: string; members: Member[]; tasks: Task[]; links: Links; version: number };
+export type Workspace = { id: string; competitionId: string; roundId: string; teamName: string; members: Member[]; columns: Column[]; tasks: Task[]; links: Links; version: number };
 // What a team edits. The server owns id, competitionId, roundId and version.
-export type WorkspaceBody = Pick<Workspace, "teamName" | "members" | "tasks" | "links">;
+export type WorkspaceBody = Pick<Workspace, "teamName" | "members" | "columns" | "tasks" | "links">;
 // A starter task, from the organizer's template or Hustly's defaults. dueDaysBefore counts back from the round's end.
 export type TemplateTask = BoardTemplateTask;
 
@@ -81,6 +91,35 @@ export function templateFor(c: Competition): TemplateTask[] {
 }
 
 const DAY = 86_400_000;
+// Boards saved before columns existed have none: they get the four default ones.
+export const withColumns = (ws: Workspace): Workspace => (ws.columns?.length ? ws : { ...ws, columns: DEFAULT_COLUMNS.map((c) => ({ ...c })) });
+export const doneIds = (columns: Column[]): Set<string> => new Set(columns.filter((c) => c.done).map((c) => c.id));
+
+// Remove a column; its cards go to another one. Not possible for the last column.
+export function removeColumn(columns: Column[], tasks: Task[], id: string, moveTo: string): { columns: Column[]; tasks: Task[] } | null {
+  if (columns.length <= 1 || id === moveTo || !columns.some((c) => c.id === id) || !columns.some((c) => c.id === moveTo)) return null;
+  return { columns: columns.filter((c) => c.id !== id), tasks: tasks.map((t) => (t.status === id ? { ...t, status: moveTo } : t)) };
+}
+// Shift a column one place left (-1) or right (1); at the edge nothing changes.
+export function shiftColumn(columns: Column[], id: string, dir: -1 | 1): Column[] {
+  const i = columns.findIndex((c) => c.id === id), j = i + dir;
+  if (i < 0 || j < 0 || j >= columns.length) return columns;
+  const next = [...columns];
+  [next[i], next[j]] = [next[j], next[i]];
+  return next;
+}
+// Add one history entry, keeping the newest MAX_ACTIVITY.
+export const logged = (t: Task, a: Omit<Activity, "id" | "at">, at = new Date().toISOString()): Task =>
+  ({ ...t, activity: [...(t.activity ?? []), { ...a, id: crypto.randomUUID(), at }].slice(-MAX_ACTIVITY) });
+// The history entries an edit of a card deserves, comparing it before and after.
+export function changes(before: Task, after: Task): Omit<Activity, "id" | "at" | "by">[] {
+  const out: Omit<Activity, "id" | "at" | "by">[] = [];
+  if (before.status !== after.status) out.push({ kind: "moved", from: before.status, to: after.status });
+  if (before.priority !== after.priority) out.push({ kind: "priority", from: before.priority, to: after.priority });
+  if ((before.assigneeId ?? "") !== (after.assigneeId ?? "")) out.push({ kind: "assignee", from: before.assigneeId ?? "", to: after.assigneeId ?? "" });
+  if ((before.due ?? "") !== (after.due ?? "")) out.push({ kind: "due", from: before.due ?? "", to: after.due ?? "" });
+  return out;
+}
 // A due date that already passed (a team that starts late) becomes the round's end, so it is not born overdue by a made-up date.
 export function taskFromTemplate(t: TemplateTask, end: Date | null, known: Set<string>, now: number): Task {
   let due: Date | undefined = end ? new Date(end.getTime() - t.dueDaysBefore * DAY) : undefined;
@@ -98,6 +137,7 @@ export function newWorkspace(c: Competition, round: Round, teamName: string, mem
   return {
     id: crypto.randomUUID(), competitionId: c.id, roundId: round.id, teamName,
     members: memberNames.map((name) => ({ id: crypto.randomUUID(), name })),
+    columns: DEFAULT_COLUMNS.map((c) => ({ ...c })),
     tasks: tasksFromTemplate(templateFor(c), round),
     links: { github: "", figma: "", slides: "", video: "", memo: "" }, version: 1,
   };
@@ -141,6 +181,21 @@ export function checkMembers(names: string[]): string | null {
 }
 
 // Turns an untrusted body into what a team may save, or an error message. round gives the rubric ids tasks may point at.
+function parseColumns(v: unknown): Column[] | string {
+  const raw = arr(v);
+  if (raw.length < 1 || raw.length > MAX_COLUMNS) return `A board has 1 to ${MAX_COLUMNS} columns.`;
+  const out: Column[] = [];
+  for (const x of raw) {
+    const c = obj(x), id = str(c.id), name = str(c.name);
+    if (!/^[A-Za-z0-9-]{1,30}$/.test(id)) return "A column has an invalid id.";
+    if (name.length > MAX_COLUMN_NAME) return `A column name is at most ${MAX_COLUMN_NAME} characters.`;
+    if (!name && !DEFAULT_COLUMNS.some((d) => d.id === id)) return "Give every new column a name.";
+    out.push({ id, name: name || undefined, done: c.done === true ? true : undefined });
+  }
+  if (new Set(out.map((c) => c.id)).size !== out.length) return "Column ids must be unique.";
+  return out;
+}
+
 export function parseWorkspaceBody(v: unknown, round: Round): WorkspaceBody | string {
   const b = obj(v);
   const teamName = str(b.teamName);
@@ -150,6 +205,10 @@ export function parseWorkspaceBody(v: unknown, round: Round): WorkspaceBody | st
   const memberErr = checkMembers(members.map((m) => m.name));
   if (memberErr) return memberErr;
   if (members.some((m) => !m.id || m.id.length > 60) || new Set(members.map((m) => m.id)).size !== members.length) return "Member ids must be unique.";
+
+  const columns = b.columns === undefined ? DEFAULT_COLUMNS.map((c) => ({ ...c })) : parseColumns(b.columns);
+  if (typeof columns === "string") return columns;
+  const columnIds = new Set(columns.map((c) => c.id));
 
   const rubric = new Set(round.selfCheck?.enabled ? round.selfCheck.criteria.map((c) => c.id) : []);
   const rawTasks = arr(b.tasks);
@@ -165,7 +224,7 @@ export function parseWorkspaceBody(v: unknown, round: Round): WorkspaceBody | st
     const subtasks = arr(t.subtasks).map((s) => ({ text: str(obj(s).text), done: obj(s).done === true }));
     if (!title || title.length > 120) return "Every task needs a title of up to 120 characters.";
     if (description.length > MAX_DESCRIPTION) return `A task description is at most ${MAX_DESCRIPTION} characters.`;
-    if (!STATUSES.includes(t.status as Status)) return "Unknown task status.";
+    if (!columnIds.has(str(t.status))) return "A task is in a column this board does not have.";
     if (!PRIORITIES.includes(t.priority as Priority)) return "Unknown task priority.";
     if (due && Number.isNaN(Date.parse(due))) return "A task has an invalid due date.";
     if (assigneeId && !members.some((m) => m.id === assigneeId)) return "A task is assigned to someone who is not on the team.";
@@ -182,7 +241,13 @@ export function parseWorkspaceBody(v: unknown, round: Round): WorkspaceBody | st
       c.at = new Date(c.at).toISOString();
     }
     if (new Set(comments.map((c) => c.id)).size !== comments.length) return "Comment ids must be unique.";
-    tasks.push({ id, title, description: description || undefined, status: t.status as Status, priority: t.priority as Priority, due: due ? new Date(due).toISOString() : undefined, criterionIds: [...new Set(criterionIds)], assigneeId: assigneeId || undefined, subtasks, comments: comments.length ? comments : undefined });
+    // History is a convenience: malformed or surplus entries are dropped, never a reason to refuse a save.
+    const activity: Activity[] = arr(t.activity).flatMap((x): Activity[] => {
+      const a = obj(x), by = str(a.by), from = str(a.from), to = str(a.to), id = str(a.id), at = str(a.at);
+      if (!id || id.length > 60 || !ACTIVITY_KINDS.includes(a.kind as Activity["kind"]) || from.length > 60 || to.length > 60 || Number.isNaN(Date.parse(at))) return [];
+      return [{ id, by: members.some((m) => m.id === by) ? by : undefined, kind: a.kind as Activity["kind"], from: from || undefined, to: to || undefined, at: new Date(at).toISOString() }];
+    }).slice(-MAX_ACTIVITY);
+    tasks.push({ id, title, description: description || undefined, status: str(t.status), priority: t.priority as Priority, due: due ? new Date(due).toISOString() : undefined, criterionIds: [...new Set(criterionIds)], assigneeId: assigneeId || undefined, subtasks, comments: comments.length ? comments : undefined, activity: activity.length ? activity : undefined });
   }
   if (tasks.reduce((n, t) => n + (t.comments?.length ?? 0), 0) > MAX_BOARD_COMMENTS) return `A board has at most ${MAX_BOARD_COMMENTS} comments.`;
   if (new Set(tasks.map((t) => t.id)).size !== tasks.length) return "Task ids must be unique.";
@@ -196,5 +261,5 @@ export function parseWorkspaceBody(v: unknown, round: Round): WorkspaceBody | st
     try { ok = ok && /^https?:$/.test(new URL(links[k]).protocol); } catch { ok = false; }
     if (!ok) return `The ${k} link must be a web address starting with http:// or https://.`;
   }
-  return { teamName, members, tasks, links };
+  return { teamName, members, columns, tasks, links };
 }
