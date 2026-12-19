@@ -5,7 +5,7 @@ export function Toggle({ pressed, className = "", ...rest }: ButtonHTMLAttribute
   return (
     <button
       type="button" aria-pressed={pressed} {...rest}
-      className={`min-h-11 rounded-full border px-4 text-[15px] font-semibold transition-colors ${pressed ? "border-ok bg-ok-bg text-ok-text" : "border-border-strong text-foreground hover:bg-inset"} ${className}`}
+      className={`press min-h-11 rounded-full border px-4 text-[15px] font-semibold transition-colors ${pressed ? "border-ok bg-ok-bg text-ok-text" : "border-border-strong text-foreground hover:bg-inset"} ${className}`}
     />
   );
 }

@@ -31,8 +31,8 @@ export default function ColumnDialog({
 
   return (
     <dialog
-      ref={ref} onClose={onClose} aria-labelledby="col-dialog-title"
-      className="m-auto max-h-[90vh] w-[min(440px,calc(100vw-32px))] overflow-y-auto rounded-2xl border border-border bg-surface p-6 text-foreground backdrop:bg-black/60"
+      ref={ref} onClose={() => setTimeout(onClose, 160)} aria-labelledby="col-dialog-title"
+      className="dlg m-auto max-h-[90vh] w-[min(440px,calc(100vw-32px))] overflow-y-auto rounded-2xl border border-border bg-surface p-6 text-foreground backdrop:bg-black/60"
     >
       <form onSubmit={(e) => { e.preventDefault(); save(); }} className="flex flex-col gap-4">
         <h2 id="col-dialog-title" className="font-display text-xl font-bold">{t("List settings", "Cài đặt cột")}</h2>

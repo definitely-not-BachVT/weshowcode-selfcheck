@@ -18,8 +18,8 @@ const Meta = ({ icon, label, children }: { icon: string; label: string; children
 );
 
 export default function TaskCard({
-  task, assignee, criteria, now, done, onOpen, onPriority, onDragStart, onDragEnd, onDragOverCard, onKeyMove,
-}: { task: Task; assignee?: string; criteria: string[]; now: number; done: ReadonlySet<string>; onKeyMove: (key: string) => void; onOpen: () => void; onPriority: (p: Priority) => void; onDragStart: () => void; onDragEnd: () => void; onDragOverCard: (e: DragEvent<HTMLLIElement>) => void }) {
+  task, assignee, criteria, now, done, fresh, onOpen, onPriority, onDragStart, onDragEnd, onDragOverCard, onKeyMove,
+}: { task: Task; assignee?: string; criteria: string[]; now: number; done: ReadonlySet<string>; fresh: boolean; onKeyMove: (key: string) => void; onOpen: () => void; onPriority: (p: Priority) => void; onDragStart: () => void; onDragEnd: () => void; onDragOverCard: (e: DragEvent<HTMLLIElement>) => void }) {
   const t = useT(), vi = useLang() === "vi";
   const state = now ? dueState(task, now, done) : null;
   const subs = task.subtasks.length;
@@ -31,7 +31,7 @@ export default function TaskCard({
     <li
       id={`card-${task.id}`} draggable onClick={onOpen} onDragOver={onDragOverCard} onDragEnd={onDragEnd}
       onDragStart={(e) => { e.dataTransfer.setData("text/plain", task.id); e.dataTransfer.effectAllowed = "move"; onDragStart(); }}
-      className="flex cursor-pointer flex-col gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 hover:border-border-strong md:cursor-grab md:active:cursor-grabbing"
+      className={`press flex cursor-pointer flex-col gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 hover:border-border-strong md:cursor-grab md:active:cursor-grabbing ${fresh ? "enter" : ""}`}
     >
       {bar && <span aria-hidden className={`h-1 w-10 rounded-full ${bar}`} />}
       <button

@@ -142,8 +142,33 @@ body::before {
   outline-offset: 2px;
 }
 
+/* ---- Motion. One easing, short durations; reduced motion keeps fades and drops movement. ---- */
+:root { --ease-out: cubic-bezier(0.23, 1, 0.32, 1); }
+
+/* Dialogs (workspace card and list settings): fade + slight scale in, quicker out. display/overlay with allow-discrete keep the closing dialog on screen until it has faded. */
+.dlg { opacity: 0; transform: scale(0.97); transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out), overlay 150ms allow-discrete, display 150ms allow-discrete; }
+.dlg[open] { opacity: 1; transform: none; transition-duration: 200ms; }
+.dlg::backdrop { opacity: 0; transition: opacity 150ms var(--ease-out), overlay 150ms allow-discrete, display 150ms allow-discrete; }
+.dlg[open]::backdrop { opacity: 1; transition-duration: 200ms; }
+@starting-style {
+  .dlg[open] { opacity: 0; transform: scale(0.97); }
+  .dlg[open]::backdrop { opacity: 0; }
+}
+
+/* Something that was just added (a card, a comment) settles in; what was already there never animates. */
+@keyframes enter { from { opacity: 0; transform: translateY(4px); } }
+@keyframes enter-fade { from { opacity: 0; } }
+.enter { animation: enter 160ms var(--ease-out); }
+
+/* Press feedback, only where there is a mouse. */
+@media (hover: hover) and (pointer: fine) {
+  .press { transition-property: color, background-color, border-color, transform; transition-duration: 120ms; transition-timing-function: var(--ease-out); }
+  .press:active:not(:disabled) { transform: scale(0.98); }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  * {
-    transition: none !important;
-  }
+  .dlg, .dlg[open] { transform: none; }
+  @starting-style { .dlg[open] { transform: none; } }
+  .enter { animation-name: enter-fade; }
+  .press:active:not(:disabled) { transform: none; }
 }
